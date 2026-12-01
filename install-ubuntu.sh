@@ -735,6 +735,16 @@ ticktop_install() {
   github_tui_install ticktop Ticktop --version termihomo_configure_path
 }
 
+termune_install() {
+  if [ -z "$(installed_package_version "libasound2t64:$ARCH")" ]; then
+    apt install -y --no-install-recommends "libasound2t64:$ARCH" || {
+      step_failure 'Termune 所需的 ALSA 运行库 libasound2t64 安装失败' '检查上方的 APT 错误后重新运行脚本'
+      return 1
+    }
+  fi
+  github_tui_install termune Termune --version termihomo_configure_path
+}
+
 github_tui_install() (
   tool=$1; label=$2; version_arg=$3; finish=$4
   say "查询 $label 最新正式版"
@@ -747,7 +757,11 @@ tool, label = sys.argv[3:5]
 if not re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+', tag):
     raise SystemExit(label + ' 正式版版本号无效')
 arch = {'amd64': 'x86_64', 'arm64': 'aarch64'}[sys.argv[2]]
-name = ('termihomo-linux-' + sys.argv[2] if tool == 'termihomo' else 'ticktop-' + arch + '-unknown-linux-musl') + '.tar.gz'
+name = {
+    'termihomo': 'termihomo-linux-' + sys.argv[2] + '.tar.gz',
+    'ticktop': 'ticktop-' + arch + '-unknown-linux-musl.tar.gz',
+    'termune': 'termune-' + arch + '-unknown-linux-gnu',
+}[tool]
 asset = next((a for a in release.get('assets', []) if a['name'] == name), None)
 if asset is None:
     raise SystemExit(label + ' 缺少当前架构的 Linux 安装包')
@@ -774,9 +788,11 @@ PYASSET
   url=$(sed -n '2p' "$TMP/$tool-asset")
   digest=$(sed -n '3p' "$TMP/$tool-asset")
   say "下载并校验 $label 安装包"
-  download "$url" "$TMP/$tool.tar.gz" || return 1
-  printf '%s  %s\n' "$digest" "$TMP/$tool.tar.gz" | sha256sum -c - || return 1
-  python3 - "$TMP/$tool.tar.gz" "$TMP/$tool" "$tool" <<'PYEXTRACT'
+  download "$url" "$TMP/$tool-download" || return 1
+  printf '%s  %s\n' "$digest" "$TMP/$tool-download" | sha256sum -c - || return 1
+  case "$url" in
+    *.tar.gz)
+      python3 - "$TMP/$tool-download" "$TMP/$tool" "$tool" <<'PYEXTRACT' || return 1
 import sys, tarfile
 from pathlib import Path
 with tarfile.open(sys.argv[1], 'r:gz') as archive:
@@ -786,7 +802,9 @@ with tarfile.open(sys.argv[1], 'r:gz') as archive:
     Path(sys.argv[2]).write_bytes(archive.extractfile(member).read())
 Path(sys.argv[2]).chmod(0o755)
 PYEXTRACT
-  [ "$?" -eq 0 ] || return 1
+      ;;
+    *) install -m 0755 "$TMP/$tool-download" "$TMP/$tool" || return 1 ;;
+  esac
   actual=$(program_version "$TMP/$tool" "$version_arg")
   [ "$actual" = "$latest" ] || { warn "$label 安装包版本不匹配。"; return 1; }
   mkdir -p "$HOME/.local/bin" || return 1
@@ -843,7 +861,8 @@ PY
   fi
   [ -s "$NVM_DIR/nvm.sh" ] || return 1
   latest_node=$(bash -c '. "$NVM_DIR/nvm.sh" && nvm version-remote --lts') || return 1
-  current_node=$(bash -c '. "$NVM_DIR/nvm.sh" && nvm current') || return 1
+  # The invoking shell may still have an older Node on PATH.
+  current_node=$(bash -c '. "$NVM_DIR/nvm.sh" --no-use && nvm version default')
   case "$current_node" in v*) current_node=${current_node#v} ;; *) current_node='' ;; esac
   if version_action 'Node.js LTS' "$current_node" "${latest_node#v}"; then
     bash -c '. "$NVM_DIR/nvm.sh" && nvm install "$1" && nvm alias default "$1"' sh "$latest_node" || return 1
@@ -852,10 +871,10 @@ PY
   fi
   # npm runs through nvm so it also works before a new login has loaded PATH.
   for tool in pnpm http-server nrm; do
-    latest_tool=$(bash -c '. "$NVM_DIR/nvm.sh" && npm_config_fetch_timeout=60000 npm_config_fetch_retries=2 npm view "$1" version' sh "$tool") || return 1
-    current_tool=$(bash -c '. "$NVM_DIR/nvm.sh" && npm list -g --depth=0 --json' | python3 -c 'import json,sys; print(json.load(sys.stdin).get("dependencies", {}).get(sys.argv[1], {}).get("version", ""))' "$tool") || return 1
+    latest_tool=$(bash -c '. "$NVM_DIR/nvm.sh" --no-use && nvm use --silent default && npm_config_fetch_timeout=60000 npm_config_fetch_retries=2 npm view "$1" version' sh "$tool") || return 1
+    current_tool=$(bash -c '. "$NVM_DIR/nvm.sh" --no-use && nvm use --silent default && npm list -g --depth=0 --json' | python3 -c 'import json,sys; print(json.load(sys.stdin).get("dependencies", {}).get(sys.argv[1], {}).get("version", ""))' "$tool") || return 1
     if version_action "$tool" "$current_tool" "$latest_tool"; then
-      bash -c '. "$NVM_DIR/nvm.sh" && npm_config_fetch_timeout=60000 npm_config_fetch_retries=2 npm install -g "$1@$2"' sh "$tool" "$latest_tool" || return 1
+      bash -c '. "$NVM_DIR/nvm.sh" --no-use && nvm use --silent default && npm_config_fetch_timeout=60000 npm_config_fetch_retries=2 npm install -g "$1@$2"' sh "$tool" "$latest_tool" || return 1
     else
       rc=$?; [ "$rc" -eq 1 ] || return 1
     fi
@@ -2805,6 +2824,7 @@ main() {
   run_step '.zshrc 配置' zsh_configure || die '.zshrc 准备失败。'
   run_step '终端环境清理和加载' cleanup_legacy_proxy_env || die '旧代理配置清理或 .zshrc 加载失败。'
   optional '终端和截图工具' terminal_tools_setup
+  optional Termune termune_install
   optional 'Git 配置与 SSH 密钥' git_ssh_key_setup
   optional 'Vim 配置' vim_setup
   optional 'Oh My Zsh' zsh_setup
