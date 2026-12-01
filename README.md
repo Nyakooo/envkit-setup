@@ -61,6 +61,7 @@ FlClash 默认选中，使用规则模式并关闭 TUN；Termihomo 按界面提�
 | SSH 密钥 | Ed25519 密钥，复用上述邮箱 | Git 配置完成后生成；已有 `~/.ssh/id_*` 文件则保留并跳过，路径和密码交互输入 |
 | Node.js | nvm、最新 LTS Node.js、npm | 自动检查安装 |
 | npm 工具 | `pnpm`、`http-server`、`nrm` | 全局安装，逐项检查版本 |
+| Go | Ubuntu `golang-go` 软件包 | 自动检查安装；设置 `GOPROXY=https://goproxy.cn,direct`（七牛代理）和 `GO111MODULE=on` |
 | Rust | `cargo`、`rustc`、`build-essential` | 从 Ubuntu 软件源安装 |
 | Docker | Docker CE、CLI、containerd、Compose、Buildx | 自动安装并启用服务；替换冲突包前询问 |
 | Docker 镜像加速 | 毫秒镜像、DaoCloud、DockerProxy、1Panel、轩辕节点 | 匿名测速，选取通过校验的最快至多三个入口 |

@@ -883,6 +883,14 @@ PY
   refresh_zsh_env
 }
 
+go_setup() {
+  apt install -y --no-install-recommends golang-go || return 1
+  command -v go >/dev/null 2>&1 || return 1
+  # Persist Go module downloads through Qiniu's public proxy for this user.
+  go env -w GOPROXY=https://goproxy.cn,direct GO111MODULE=on || return 1
+  printf 'Go 模块配置：GOPROXY=%s，GO111MODULE=%s\n' "$(go env GOPROXY)" "$(go env GO111MODULE)"
+}
+
 screenshot_setup() {
   [ "$DE" = gnome ] || { warn 'Flameshot 全局截图快捷键自动配置仅支持 GNOME。'; return 1; }
   [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] || { warn '请在已登录的 GNOME 桌面终端配置截图。'; return 1; }
@@ -2836,6 +2844,7 @@ main() {
   optional 'Antigravity App' antigravity_app
   optional 'Zed 编辑器' zed_editor
   optional 'Rust 开发环境' apt install -y --no-install-recommends cargo rustc build-essential
+  optional 'Go 开发环境（七牛模块代理）' go_setup
   optional 'TRAE CN' trae_cn
   optional 'Copyous/Vicinae' launcher_setup
   optional 'OBS Studio' obs_studio
