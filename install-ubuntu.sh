@@ -1245,6 +1245,35 @@ PYVERIFY
   return 1
 )
 
+ai_quota() (
+  if [ "$DE" != gnome ] || ! gnome-shell --version | grep -Eq '^GNOME Shell 50([.]|$)'; then
+    say 'AIQuota 需要 GNOME Shell 50，跳过安装。'
+    record_step_event skip
+    return 0
+  fi
+
+  download https://api.github.com/repos/Nyakooo/ai-quota/releases/latest "$TMP/ai-quota-release.json" || return 1
+  python3 - "$TMP/ai-quota-release.json" "$ARCH" > "$TMP/ai-quota-asset" <<'PYAIQUOTA'
+import json, re, sys
+from pathlib import Path
+
+release = json.loads(Path(sys.argv[1]).read_text())
+pattern = re.compile(r'ai-quota_[^/]+_' + re.escape(sys.argv[2]) + r'\.deb')
+asset = next((item for item in release['assets'] if pattern.fullmatch(item['name'])), None)
+if asset is None:
+    raise SystemExit('AIQuota 最新发布缺少当前架构的安装包')
+url, digest = asset['browser_download_url'], asset.get('digest') or ''
+if not url.startswith('https://github.com/Nyakooo/ai-quota/releases/download/') or not re.fullmatch(r'sha256:[0-9a-f]{64}', digest):
+    raise SystemExit('AIQuota 最新发布缺少可验证的安装包或 SHA-256')
+print(url)
+print(digest[7:])
+PYAIQUOTA
+  [ "$?" -eq 0 ] || return 1
+  url=$(sed -n '1p' "$TMP/ai-quota-asset")
+  digest=$(sed -n '2p' "$TMP/ai-quota-asset")
+  remote_deb_install AIQuota ai-quota "$url" "$TMP/ai-quota.deb" "$digest"
+)
+
 chrome() {
   [ "$ARCH" = amd64 ] || { warn 'Chrome .deb 自动安装仅适用于 amd64。'; return 1; }
   remote_deb_install Chrome google-chrome-stable https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb "$TMP/chrome.deb"
@@ -2842,6 +2871,7 @@ main() {
   optional 'Node.js 环境' nvm_node
   optional 'ChatGPT 桌面客户端' chatgpt_desktop
   optional 'Antigravity App' antigravity_app
+  optional AIQuota ai_quota
   optional 'Zed 编辑器' zed_editor
   optional 'Rust 开发环境' apt install -y --no-install-recommends cargo rustc build-essential
   optional 'Go 开发环境（七牛模块代理）' go_setup
