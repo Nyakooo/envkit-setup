@@ -1,0 +1,579 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	envkit "github.com/Nyakooo/envkit-setup"
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/creack/pty"
+)
+
+type checked struct {
+	index  int
+	result result
+}
+type checkTick time.Time
+type queueClosed struct{}
+type authorizationDone struct{ err error }
+
+type model struct {
+	ctx                            context.Context
+	home, ubuntu                   string
+	width, height, cursor, offset  int
+	remaining, frame               int
+	setup, help, busy, authorizing bool
+	rows                           []result
+	queue                          map[int]string
+	logs                           []string
+	pending                        []int
+	details                        bool
+	checks                         chan int
+	console                        *console
+}
+
+func newModel(ctx context.Context, home, ubuntu string) *model {
+	return &model{ctx: ctx, home: home, ubuntu: ubuntu, width: 95, height: 25, rows: make([]result, len(catalog)), queue: map[int]string{}}
+}
+func (m *model) Init() tea.Cmd { return m.scan() }
+
+func (m *model) scan() tea.Cmd {
+	if m.remaining != 0 {
+		return nil
+	}
+	m.rows = make([]result, len(catalog))
+	m.remaining = len(catalog)
+	m.checks = make(chan int, len(catalog))
+	for i := range catalog {
+		m.checks <- i
+	}
+	close(m.checks)
+	commands := []tea.Cmd{ticker()}
+	for range 6 {
+		commands = append(commands, m.checkNext())
+	}
+	return tea.Batch(commands...)
+}
+
+func (m *model) checkNext() tea.Cmd {
+	select {
+	case i, ok := <-m.checks:
+		if ok {
+			return func() tea.Msg { return checked{i, check(m.ctx, catalog[i], m.home)} }
+		}
+	default:
+	}
+	return nil
+}
+
+func ticker() tea.Cmd {
+	return tea.Tick(90*time.Millisecond, func(t time.Time) tea.Msg { return checkTick(t) })
+}
+
+func nextEvent(events <-chan taskEvent) tea.Cmd {
+	return func() tea.Msg {
+		if event, ok := <-events; ok {
+			return queuedEvent{event, events}
+		}
+		return queueClosed{}
+	}
+}
+
+type queuedEvent struct {
+	taskEvent
+	events <-chan taskEvent
+}
+
+func (m *model) startTasks() tea.Cmd {
+	plan := make([]taskPlan, 0, len(m.pending))
+	for _, i := range m.pending {
+		plan = append(plan, taskPlan{i, catalog[i], m.rows[i]})
+		m.queue[i] = "排队"
+	}
+	m.pending = nil
+	m.busy = true
+	events := make(chan taskEvent, 32)
+	go executeTasks(m.ctx, plan, m.home, events)
+	return nextEvent(events)
+}
+
+func (m *model) log(line string) {
+	line = ansi.Strip(line)
+	line = strings.Map(func(r rune) rune {
+		if r < ' ' || r == 127 {
+			return -1
+		}
+		return r
+	}, line)
+	m.logs = append(m.logs, time.Now().Format("15:04:05")+"  "+line)
+	if len(m.logs) > 50 {
+		m.logs = m.logs[len(m.logs)-50:]
+	}
+}
+
+func (m *model) confirm() tea.Cmd {
+	if m.setup {
+		m.pending = nil
+		source, err := initializerSource(envkit.Installer)
+		if err != nil {
+			m.log(err.Error())
+			return nil
+		}
+		dir, err := os.MkdirTemp("", "envkit-initialize-*")
+		if err != nil {
+			m.log(err.Error())
+			return nil
+		}
+		cleanup := func() { os.RemoveAll(dir) }
+		path := filepath.Join(dir, "install-ubuntu.sh")
+		if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+			cleanup()
+			m.log(err.Error())
+			return nil
+		}
+		return m.openConsole(exec.CommandContext(m.ctx, "sh", path), "Ubuntu 初始化", cleanup)
+	}
+	for _, i := range m.pending {
+		if catalog[i].pkg != "" {
+			m.authorizing = true
+			return tea.ExecProcess(exec.CommandContext(m.ctx, "sudo", "-v"), func(err error) tea.Msg { return authorizationDone{err} })
+		}
+	}
+	return m.startTasks()
+}
+
+func (m *model) openConsole(cmd *exec.Cmd, title string, cleanup func()) tea.Cmd {
+	c, err := startConsole(cmd, title, m.width, m.height, cleanup)
+	if err != nil {
+		m.log(err.Error())
+		m.authorizing = false
+		m.pending = nil
+		return nil
+	}
+	m.busy = true
+	c.showLog = !m.setup
+	m.console = c
+	return c.next()
+}
+
+func (m *model) prepare(all bool) {
+	if m.busy || m.authorizing || (!m.setup && m.remaining > 0) {
+		return
+	}
+	m.pending = nil
+	if m.setup {
+		m.pending = []int{-1}
+		return
+	}
+	for i, row := range m.rows {
+		if all && row.update || !all && i == m.cursor && row.update {
+			m.pending = append(m.pending, i)
+		}
+	}
+}
+
+func (m *model) switchPage(setup bool) {
+	m.setup = setup
+	m.pending = nil
+}
+
+func (m *model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := message.(type) {
+	case checked:
+		m.rows[msg.index] = msg.result
+		m.remaining--
+		if m.remaining == 0 {
+			m.log("检查完成")
+		}
+		return m, m.checkNext()
+	case checkTick:
+		m.frame++
+		if m.remaining > 0 {
+			return m, ticker()
+		}
+	case queuedEvent:
+		m.queue[msg.index] = msg.status
+		if msg.log != "" {
+			m.log(catalog[msg.index].name + " · " + msg.log)
+		}
+		return m, nextEvent(msg.events)
+	case queueClosed:
+		m.busy = false
+		m.log("批量任务执行结束")
+		return m, m.scan()
+	case consoleOutput:
+		m.console.appendOutput(msg)
+		return m, m.console.next()
+	case consoleDone:
+		m.console.tty = nil
+		m.busy = false
+		status := "完成"
+		if msg.err != nil {
+			status = "失败 · " + msg.err.Error()
+			for i, step := range m.console.steps {
+				switch step.status {
+				case "执行中":
+					m.console.steps[i].status = "已中止"
+				case "待执行":
+					m.console.steps[i].status = "未执行"
+				}
+			}
+		}
+		m.console.finished = status
+		m.console.appendOutput([]byte("\n" + m.console.title + " · " + status + "\n"))
+		m.log(m.console.title + " · " + status)
+		return m, m.scan()
+	case authorizationDone:
+		m.authorizing = false
+		if msg.err == nil {
+			return m, m.startTasks()
+		}
+		m.pending = nil
+		m.log("APT 授权 · " + msg.err.Error())
+		return m, nil
+	case tea.WindowSizeMsg:
+		m.width, m.height = msg.Width, msg.Height
+		if m.console != nil && m.console.tty != nil {
+			_ = pty.Setsize(m.console.tty, consoleSize(m.width, m.height))
+		}
+	case tea.MouseMsg:
+		if m.console != nil {
+			if msg.Button == tea.MouseButtonWheelUp {
+				m.console.scrollBy(3)
+			}
+			if msg.Button == tea.MouseButtonWheelDown {
+				m.console.scrollBy(-3)
+			}
+			return m, nil
+		}
+		if msg.Action == tea.MouseActionPress && msg.Button == tea.MouseButtonLeft {
+			if len(m.pending) > 0 {
+				if msg.Y == 3 && !m.authorizing {
+					switch {
+					case msg.X >= 1 && msg.X < 7:
+						return m, m.confirm()
+					case msg.X >= 8 && msg.X < 14:
+						m.pending = nil
+					}
+				}
+				return m, nil
+			}
+			if msg.Y == 0 {
+				if msg.X >= 19 && msg.X < 36 {
+					m.switchPage(true)
+				} else if msg.X >= 7 && msg.X < 19 {
+					m.switchPage(false)
+				}
+				return m, nil
+			}
+			if m.help || m.details {
+				return m, nil
+			}
+			if m.setup && msg.Y == 6 {
+				m.prepare(false)
+				return m, nil
+			}
+			if !m.setup && msg.Y == m.footerY() {
+				switch {
+				case msg.X < 15:
+					m.prepare(true)
+				case msg.X < 25:
+					if !m.busy {
+						return m, m.scan()
+					}
+				case msg.X < 33:
+					m.help = true
+				}
+				return m, nil
+			}
+			if !m.setup && msg.X > 0 && msg.X < m.listWidth()-1 && msg.Y >= 4 && msg.Y < 4+m.visibleRows() {
+				row := m.offset + msg.Y - 4
+				if row < len(m.rows) {
+					m.cursor = row
+					nameWidth, versionWidth := m.columnWidths()
+					buttonStart := 1 + nameWidth + 2*versionWidth
+					if msg.X >= buttonStart && msg.X < buttonStart+lipgloss.Width(updateButton) {
+						m.prepare(false)
+					}
+				}
+			}
+		}
+		if !m.setup && !m.help && !m.details && len(m.pending) == 0 {
+			if msg.Button == tea.MouseButtonWheelUp {
+				m.cursor--
+			}
+			if msg.Button == tea.MouseButtonWheelDown {
+				m.cursor++
+			}
+		}
+
+	case tea.KeyMsg:
+		if m.console != nil {
+			if m.setup && msg.Type == tea.KeyF2 {
+				m.console.showLog = !m.console.showLog
+				m.console.showFailures = false
+				m.console.scroll = 0
+				return m, nil
+			}
+			if m.setup && m.console.tty == nil && msg.Type == tea.KeyF3 {
+				if count, _ := m.console.failedSteps(); count > 0 {
+					m.console.showFailures = !m.console.showFailures
+					m.console.showLog = false
+					m.console.scroll = 0
+				}
+				return m, nil
+			}
+			if m.console.tty == nil && (msg.Type == tea.KeyEsc || msg.Type == tea.KeyEnter) {
+				m.console = nil
+				return m, nil
+			}
+			m.console.key(msg, m.height)
+			return m, nil
+		}
+		key := msg.String()
+		switch key {
+		case "ctrl+c", "q":
+			if !m.busy && !m.authorizing {
+				return m, tea.Quit
+			}
+			return m, nil
+		case "esc":
+			if m.details {
+				m.details = false
+			} else if m.help {
+				m.help = false
+			} else if m.authorizing {
+				return m, nil
+			} else if len(m.pending) > 0 {
+				m.pending = nil
+			} else if m.setup {
+				m.switchPage(false)
+			}
+			return m, nil
+		case "f2":
+			m.details = !m.details
+			return m, nil
+		case "?", "f1":
+			m.help = !m.help
+			return m, nil
+		}
+		if m.help || m.details || m.authorizing {
+			return m, nil
+		}
+		if len(m.pending) > 0 {
+			if key == "enter" {
+				return m, m.confirm()
+			}
+			return m, nil
+		}
+		switch key {
+		case "1", "left", "h":
+			m.switchPage(false)
+		case "2", "right", "l":
+			m.switchPage(true)
+		case "down", "j":
+			if !m.setup {
+				m.cursor++
+			}
+		case "up", "k":
+			if !m.setup {
+				m.cursor--
+			}
+		case "home":
+			m.cursor = 0
+		case "end":
+			m.cursor = len(m.rows) - 1
+		case "pgdown":
+			m.cursor += m.visibleRows()
+		case "pgup":
+			m.cursor -= m.visibleRows()
+		case "enter":
+			m.prepare(false)
+		case "b":
+			if !m.setup {
+				m.prepare(true)
+			}
+		case "r":
+			if !m.setup && !m.busy {
+				return m, m.scan()
+			}
+		case "R":
+			if !m.setup && !m.busy && m.remaining == 0 {
+				cmd := exec.CommandContext(m.ctx, "sudo", "apt-get", "-o", "APT::Update::Error-Mode=any", "update")
+				return m, m.openConsole(cmd, "刷新 APT 索引", func() {})
+			}
+		}
+	}
+	m.cursor = min(len(catalog)-1, max(0, m.cursor))
+	if m.cursor < m.offset {
+		m.offset = m.cursor
+	}
+	if m.cursor >= m.offset+m.visibleRows() {
+		m.offset = m.cursor - m.visibleRows() + 1
+	}
+	return m, nil
+}
+
+var ocean = lipgloss.NewStyle().Foreground(lipgloss.Color("#83D8ED"))
+var muted = lipgloss.NewStyle().Foreground(lipgloss.Color("#9BADC6"))
+var selectedRow = lipgloss.NewStyle().Background(lipgloss.Color("#203956")).Foreground(lipgloss.Color("#D7E3F4"))
+
+func (m *model) visibleRows() int { return max(1, m.height-6) }
+func (m *model) footerY() int {
+	rows := min(m.visibleRows(), len(catalog)-m.offset)
+	return 5 + rows
+}
+func (m *model) listWidth() int {
+	return m.width
+}
+
+const updateButton = "[更新]"
+
+func (m *model) columnWidths() (int, int) {
+	width := m.listWidth()
+	nameWidth := min(25, max(13, (width-2)/3))
+	versionWidth := max(8, (width-nameWidth-4)/3)
+	return nameWidth, versionWidth
+}
+
+func panel(width int, title string, lines []string) string {
+	return lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("#426286")).Width(max(1, width-2)).Render(ocean.Render(title) + "\n" + strings.Join(lines, "\n"))
+}
+func column(value string, width int) string {
+	value = ansi.Truncate(value, width, "…")
+	return value + strings.Repeat(" ", max(0, width-lipgloss.Width(value)))
+}
+
+func (m *model) View() string {
+	if m.console != nil {
+		c := m.console
+		footer := "输入后 Enter 提交 · Ctrl+C 中断 · PgUp/PgDn / 滚轮查看日志"
+		if c.tty == nil {
+			footer = "Enter / Esc 返回 · PgUp/PgDn / 滚轮查看日志"
+		}
+		width, height := max(1, m.width-2), max(1, m.height-5)
+		title := "详细日志"
+		lines := c.visible(width, height)
+		if m.setup && c.showFailures {
+			title = "失败项目"
+			details := *c
+			details.lines = c.failureLines()
+			details.partial = nil
+			lines = details.visible(width, height)
+			footer = "PgUp/PgDn 滚动 · F2 日志 · F3 步骤"
+		} else if m.setup && !c.showLog {
+			title = "初始化进度"
+			lines = c.progress(width, height)
+			footer = "Enter 提交 · Ctrl+C 中断 · PgUp/PgDn 滚动 · F2 日志"
+			if c.tty == nil {
+				footer = "Enter / Esc 返回 · PgUp/PgDn 滚动 · F2 日志"
+			}
+		} else if m.setup {
+			footer += " · F2 步骤"
+		}
+		for len(lines) < height {
+			lines = append(lines, "")
+		}
+		return ocean.Render(ansi.Truncate("envkit  /  "+c.title, m.width, "…")) + "\n" +
+			panel(m.width, title, lines) + "\n" + muted.Render(ansi.Truncate(footer, m.width, "…"))
+	}
+	if m.width < 42 || m.height < 13 {
+		return "EnvKit · 请放大终端（至少 42 × 13）"
+	}
+	tabs := []string{"1 软件管理", "2 Ubuntu 初始化"}
+	active := 0
+	if m.setup {
+		active = 1
+	}
+	tabs[active] = ocean.Render(tabs[active])
+	header := "envkit  " + strings.Join(tabs, "  ") + muted.Render("  Ubuntu "+m.ubuntu)
+	footer := ocean.Render(column("[批量更新] b", 15)) + muted.Render(column("r 重查", 10)+column("? 帮助", 8)+"F2 日志")
+	switch {
+	case m.details:
+		logs := m.logs[max(0, len(m.logs)-m.visibleRows()):]
+		lines := make([]string, len(logs))
+		for i, line := range logs {
+			lines[i] = ansi.Truncate(line, m.width-2, "…")
+		}
+		return header + "\n" + panel(m.width, "执行日志 · F2 / Esc 返回", lines)
+	case m.help:
+		return header + "\n" + panel(m.width, "快捷键", []string{"1 / 2 · 软件管理 / Ubuntu 初始化", "↑↓ / jk · 移动   Home / End · 首尾", "Enter · 更新当前项   b · 批量更新", "r · 重查状态   R · 刷新 APT 索引", "Enter · 确认   Esc · 返回   q · 退出"})
+	case len(m.pending) > 0:
+		lines := []string{"[确认] [返回]  Enter / Esc"}
+		if m.setup {
+			lines = append(lines, "执行 Ubuntu 初始化。进度和交互提示会显示在此界面。")
+		} else {
+			limit := max(1, m.height-7)
+			for n, i := range m.pending {
+				if n >= limit {
+					lines = append(lines, fmt.Sprintf("另有 %d 项", len(m.pending)-n))
+					break
+				}
+				lines = append(lines, catalog[i].name+"  "+m.rows[i].current+" → "+m.rows[i].next)
+			}
+		}
+		return header + "\n" + panel(m.width, "确认操作", lines)
+	case m.setup:
+		lines := []string{"阶段一  软件源、系统维护和代理工具", "阶段二  本地代理验证、开发环境与桌面配置", "", "Enter  启动初始化   Esc  返回"}
+		if m.busy {
+			lines = append(lines, "等待当前任务完成")
+		}
+		return header + "\n" + panel(m.width, "Ubuntu 初始化", lines)
+	}
+	title := fmt.Sprintf("并行检查 %d/%d", len(catalog)-m.remaining, len(catalog))
+	if m.busy {
+		title = "并行更新"
+	} else if m.remaining == 0 {
+		title = fmt.Sprintf("软件清单 · %d 项可更新", m.countUpdates())
+	}
+	listWidth := m.listWidth()
+	nameWidth, versionWidth := m.columnWidths()
+	lines := []string{muted.Render(column("软件", nameWidth) + column("当前", versionWidth) + column("可用", versionWidth) + "状态")}
+	count := m.visibleRows()
+	for i := m.offset; i < min(m.offset+count, len(catalog)); i++ {
+		row := m.rows[i]
+		state := row.status
+		if taskState, ok := m.queue[i]; ok && m.busy {
+			state = taskState
+		}
+		if state == "" {
+			state = string([]rune("⠋⠙⠹⠸⠼⠴")[m.frame%6]) + " 检查中"
+		}
+		if m.remaining == 0 && !m.busy {
+			if row.update {
+				state = updateButton
+			}
+			if taskState := m.queue[i]; taskState == "失败" || (taskState == "完成" && row.status == "已是最新") {
+				state = taskState
+				if row.update {
+					state = updateButton + " " + taskState
+				}
+			}
+		}
+		line := column(catalog[i].name, nameWidth) + column(row.current, versionWidth) + column(row.next, versionWidth) + ansi.Truncate(state, max(1, listWidth-2-nameWidth-versionWidth*2), "…")
+		if i == m.cursor {
+			line = selectedRow.Width(listWidth - 2).Render(line)
+		} else if row.update {
+			line = ocean.Render(line)
+		}
+		lines = append(lines, line)
+	}
+	return header + "\n" + panel(listWidth, title, lines) + "\n" + footer
+}
+
+func (m *model) countUpdates() int {
+	count := 0
+	for _, row := range m.rows {
+		if row.update {
+			count++
+		}
+	}
+	return count
+}

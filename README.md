@@ -168,3 +168,19 @@ python3 -m unittest discover -s tests -v
 ```
 
 测试使用临时目录和模拟命令，不运行整机安装。部分桌面测试需要系统 Python 的 `gi`、`psutil` 及 Fcitx 5 desktop 文件。
+
+## EnvKit TUI
+
+Ubuntu 24.04 / 26.04，支持 Linux `amd64` / `arm64`。从 GitHub Release 下载对应的 `envkit-linux-<架构>`，对照 Release 中的 `SHA256SUMS` 校验，再用 `install -Dm755 文件名 ~/.local/bin/envkit` 安装。确保 `~/.local/bin` 在 `PATH` 中。
+
+```sh
+envkit
+envkit update
+```
+
+- 打开时自动检查软件列表，逐项显示结果。APT 项读取系统的候选版本，可按 `R` 刷新 APT 索引后重新检查。
+- `1` 打开软件管理，`2` 打开 Ubuntu 初始化。初始化从开始就显示当前阶段的完整步骤清单，并更新每项状态。失败时会在清单下方显示原因，确认和密码等交互仍在界面内完成。按 `F2` 查看日志，按 Ctrl+C 中断初始化。初始化结束后，按 `F3` 查看失败项目及原因。
+- 软件管理打开后并行检查清单中的所有软件，列表显示当前版本、可用版本和执行状态。检查完成后，按 `b` 或点击「批量更新」可确认全部可更新项，按 `Enter` 或点击行内「更新」可确认当前项。`r` 重新检查，`R` 刷新 APT 索引，`F2` 查看日志。
+- 下载最多四路并行。独立二进制可并行替换，下载成功的 APT 软件包合并为一次安装事务。Ubuntu 初始化仍按代理、软件源和系统配置的依赖顺序执行，日常批量更新从软件管理页发起。
+
+本地开发使用 `go run ./tui`，构建使用 `go build -o envkit ./tui`。发布流程由 `vX.Y.Z` tag 触发。

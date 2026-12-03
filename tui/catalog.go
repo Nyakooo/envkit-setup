@@ -1,0 +1,214 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strings"
+	"time"
+)
+
+type entry struct {
+	name, pkg, repo, file, binary, member, versionArg string
+	pattern                                           *regexp.Regexp
+	amd64Only                                         bool
+}
+
+var archName = map[string]string{"amd64": "x86_64", "arm64": "aarch64"}[runtime.GOARCH]
+var catalog = []entry{
+	{name: "Termune", repo: "Nyakooo/termune", file: "termune-" + archName + "-unknown-linux-gnu", binary: "termune", versionArg: "--version"},
+	{name: "Ticktop", repo: "Nyakooo/ticktop", file: "ticktop-" + archName + "-unknown-linux-musl.tar.gz", binary: "ticktop", member: "ticktop", versionArg: "--version"},
+	{name: "Termihomo", repo: "Nyakooo/termihomo", file: "termihomo-linux-" + runtime.GOARCH + ".tar.gz", binary: "termihomo", member: "termihomo", versionArg: "version"},
+	{name: "Chrome", pkg: "google-chrome-stable", amd64Only: true},
+	{name: "ChatGPT", pkg: "chatgpt"},
+	{name: "Antigravity", pkg: "antigravity"},
+	{name: "AIQuota", pkg: "ai-quota", repo: "Nyakooo/ai-quota", pattern: regexp.MustCompile(`^ai-quota_[^/]+_` + runtime.GOARCH + `\.deb$`)},
+	{name: "TRAE CN", pkg: "trae-cn"},
+	{name: "LocalSend", pkg: "localsend", repo: "localsend/localsend", pattern: regexp.MustCompile(map[string]string{"amd64": `linux-x86-64\.deb$`, "arm64": `linux-(aarch64|arm-?64)\.deb$`}[runtime.GOARCH])},
+	{name: "Vicinae", pkg: "vicinae"},
+	{name: "Docker CE", pkg: "docker-ce"},
+	{name: "Docker CLI", pkg: "docker-ce-cli"},
+	{name: "Docker Compose", pkg: "docker-compose-plugin"},
+	{name: "Docker Buildx", pkg: "docker-buildx-plugin"},
+	{name: "containerd", pkg: "containerd.io"},
+	{name: "Go", pkg: "golang-go"},
+	{name: "Rust", pkg: "rustc"},
+	{name: "Cargo", pkg: "cargo"},
+	{name: "Zsh", pkg: "zsh"},
+	{name: "Vim", pkg: "vim"},
+	{name: "Git", pkg: "git"},
+	{name: "OpenSSH", pkg: "openssh-client"},
+	{name: "curl", pkg: "curl"},
+	{name: "wget", pkg: "wget"},
+	{name: "htop", pkg: "htop"},
+	{name: "fzf", pkg: "fzf"},
+	{name: "ranger", pkg: "ranger"},
+	{name: "tmux", pkg: "tmux"},
+	{name: "Net-tools", pkg: "net-tools"},
+	{name: "OBS Studio", pkg: "obs-studio"},
+	{name: "Flameshot", pkg: "flameshot"},
+	{name: "Remmina", pkg: "remmina"},
+	{name: "scrcpy", pkg: "scrcpy"},
+	{name: "VLC", pkg: "vlc"},
+	{name: "mpv", pkg: "mpv"},
+	{name: "GNOME System Monitor", pkg: "gnome-system-monitor"},
+}
+
+type result struct {
+	current, next, status string
+	update                bool
+	asset                 asset
+}
+
+var numericVersion = regexp.MustCompile(`[0-9]+\.[0-9]+\.[0-9]+`)
+
+func compare(ctx context.Context, current, next string) bool {
+	return exec.CommandContext(ctx, "dpkg", "--compare-versions", current, "lt", next).Run() == nil
+}
+
+func check(ctx context.Context, e entry, home string) result {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	if e.amd64Only && runtime.GOARCH != "amd64" {
+		return result{status: "架构不支持"}
+	}
+	if e.pkg != "" {
+		info, _ := exec.CommandContext(ctx, "dpkg-query", "-W", "-f=${db:Status-Status}\t${Version}", e.pkg).Output()
+		status, current, _ := strings.Cut(string(info), "\t")
+		if status != "installed" {
+			current = ""
+		}
+		if e.repo != "" || e.pkg == "chatgpt" {
+			var next string
+			var bundle asset
+			var err error
+			if e.pkg == "chatgpt" {
+				next, bundle, err = chatGPTLatest(ctx)
+			} else {
+				next, bundle, err = latest(ctx, e.repo, e.file, e.pattern)
+			}
+			if err != nil {
+				return result{current: current, status: err.Error()}
+			}
+			state := versions(ctx, current, next)
+			state.asset = bundle
+			return state
+		}
+		command := exec.CommandContext(ctx, "apt-cache", "policy", e.pkg)
+		command.Env = append(os.Environ(), "LC_ALL=C")
+		data, err := command.Output()
+		if err != nil {
+			return result{current: current, status: "APT 检查失败"}
+		}
+		for _, line := range strings.Split(string(data), "\n") {
+			candidate, ok := strings.CutPrefix(strings.TrimSpace(line), "Candidate:")
+			if ok && strings.TrimSpace(candidate) != "(none)" {
+				return versions(ctx, current, strings.TrimSpace(candidate))
+			}
+		}
+		return result{current: current, status: "APT 源无候选版本"}
+	}
+	current := ""
+	binary := filepath.Join(home, ".local", "bin", e.binary)
+	if _, err := os.Stat(binary); os.IsNotExist(err) {
+		binary, _ = exec.LookPath(e.binary)
+	}
+	if binary != "" {
+		output, err := exec.CommandContext(ctx, binary, e.versionArg).CombinedOutput()
+		current = numericVersion.FindString(string(output))
+		if err != nil || current == "" {
+			return result{status: "无法读取本地版本"}
+		}
+	}
+	next, bundle, err := latest(ctx, e.repo, e.file, e.pattern)
+	if err != nil {
+		return result{current: current, status: err.Error()}
+	}
+	state := versions(ctx, current, next)
+	state.asset = bundle
+	return state
+}
+
+func versions(ctx context.Context, current, next string) result {
+	state := result{current: current, next: next, status: "已是最新"}
+	if current == "" {
+		state.status = "未安装"
+	} else if compare(ctx, current, next) {
+		state.update = true
+		state.status = "可更新"
+	}
+	return state
+}
+
+func releaseInstall(ctx context.Context, e entry, state result, home string, progress func(int64, int64)) error {
+	dir, err := os.MkdirTemp("", "envkit-download-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	payload := filepath.Join(dir, "payload")
+	if err := download(ctx, state.asset, payload, progress); err != nil {
+		return err
+	}
+	target := filepath.Join(home, ".local", "bin", e.binary)
+	staged, err := stageBinary(payload, e.member, target)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(staged)
+	output, err := exec.CommandContext(ctx, staged, e.versionArg).CombinedOutput()
+	if err != nil || numericVersion.FindString(string(output)) != state.next {
+		return fmt.Errorf("二进制版本校验失败")
+	}
+	return os.Rename(staged, target)
+}
+
+const chatGPTRepository = "https://persistent.oaistatic.com/codex-app-prod/linux/deb"
+
+var packagePath = regexp.MustCompile(`^pool/main/c/chatgpt/[A-Za-z0-9_./+~-]+\.deb$`)
+
+func chatGPTLatest(ctx context.Context) (string, asset, error) {
+	response, err := get(ctx, chatGPTRepository+"/dists/stable/main/binary-"+runtime.GOARCH+"/Packages")
+	if err != nil {
+		return "", asset{}, err
+	}
+	defer response.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(response.Body, 4<<20))
+	if err != nil {
+		return "", asset{}, err
+	}
+	var next string
+	var bundle asset
+	for _, stanza := range strings.Split(string(data), "\n\n") {
+		fields := map[string]string{}
+		for _, line := range strings.Split(stanza, "\n") {
+			if key, value, ok := strings.Cut(line, ": "); ok {
+				fields[key] = value
+			}
+		}
+		if fields["Package"] != "chatgpt" || fields["Architecture"] != runtime.GOARCH {
+			continue
+		}
+		filename := fields["Filename"]
+		version := fields["Version"]
+		digest := "sha256:" + fields["SHA256"]
+		if !packagePath.MatchString(filename) || path.Clean(filename) != filename || !digestPattern.MatchString(digest) ||
+			exec.CommandContext(ctx, "dpkg", "--validate-version", version).Run() != nil {
+			return "", asset{}, fmt.Errorf("ChatGPT 仓库元数据无效")
+		}
+		if next == "" || compare(ctx, next, version) {
+			next = version
+			bundle = asset{URL: chatGPTRepository + "/" + filename, Digest: digest}
+		}
+	}
+	if next == "" {
+		return "", asset{}, fmt.Errorf("ChatGPT 仓库没有对应架构的候选版本")
+	}
+	return next, bundle, nil
+}

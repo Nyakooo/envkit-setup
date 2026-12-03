@@ -5,10 +5,11 @@ set -eu
 INSTALLER_VERSION=0.8.2
 STATE="$HOME/.local/state/ubuntu-init"
 TMP=""
+PLAN_ONLY=0
 
-say() { printf '\n==> %s\n' "$*"; }
+say() { [ "${PLAN_ONLY:-0}" != 1 ] || return 0; printf '\n==> %s\n' "$*"; }
 warn() { printf '\n[!] %s\n' "$*" >&2; }
-die() { warn "$*"; print_summary || :; exit 1; }
+die() { step_progress fatal "$*"; warn "$*"; print_summary || :; exit 1; }
 cleanup() { [ -z "$TMP" ] || [ ! -d "$TMP" ] || rm -rf "$TMP"; }
 interrupted() { warn '已中断。已完成的步骤保留；修复问题后重新运行即可重试。'; print_summary || :; exit 130; }
 trap cleanup EXIT
@@ -210,6 +211,7 @@ record_step_event() {
 
 # Store actionable failures in the event file, including from subshell steps.
 step_failure() {
+  step_progress error "$1。$2"
   warn "$1。处理建议：$2"
   record_step_event "reason	$1；处理建议：$2"
   return 1
@@ -236,10 +238,17 @@ apply_user_config() {
   fi
 }
 
+step_progress() {
+  [ "${ENVKIT_STEP_PROGRESS:-}" = 1 ] || return 0
+  printf '\n\036envkit-step:%s\t%s\n' "$1" "$2"
+}
+
 run_step() {
   step_title=$1; shift
+  if [ "${PLAN_ONLY:-0}" = 1 ]; then step_progress pending "$step_title"; return 0; fi
   STEP_EVENTS=$(mktemp "${TMP:-/tmp}/ubuntu-step.XXXXXX") || return 1
   export STEP_EVENTS
+  step_progress running "$step_title"
   say "正在执行：$step_title"
   if "$@"; then
     if grep -q '^change$' "$STEP_EVENTS" || ! grep -q '^skip$' "$STEP_EVENTS"; then
@@ -269,6 +278,7 @@ EOF
     # Only completed steps contribute installation/update details.
     sed -n '/^install	/p; /^update	/p' "$STEP_EVENTS" >> "$RUN_RESULTS"
   fi
+  step_progress "$step_status" "$step_title"
   rm -f "$STEP_EVENTS"
   unset STEP_EVENTS
   return "$step_rc"
@@ -657,30 +667,38 @@ flclash() {
 configure_proxy() {
   printf '请先启动你当前使用的代理工具（FlClash、Termihomo 或其他兼容工具）。\n'
   printf '请输入当前本地 HTTP/混合代理端口（127.0.0.1，默认 7890）：\n> '
-  IFS= read -r input || return 1
+  IFS= read -r input || { step_failure '未读取到代理端口' '输入 HTTP/混合代理端口后按回车。'; return 1; }
   candidate_port=${input:-7890}
-  case "$candidate_port" in *[!0-9]*|'') warn '代理端口必须是数字。'; return 1 ;; esac
-  [ "$candidate_port" -ge 1 ] && [ "$candidate_port" -le 65535 ] || { warn '代理端口范围应为 1–65535。'; return 1; }
+  case "$candidate_port" in *[!0-9]*|'') step_failure '代理端口必须是数字' '输入 1–65535 之间的端口。'; return 1 ;; esac
+  [ "$candidate_port" -ge 1 ] && [ "$candidate_port" -le 65535 ] || { step_failure '代理端口超出范围' '输入 1–65535 之间的端口。'; return 1; }
   say "通过 http://127.0.0.1:$candidate_port 检查 GitHub 代理连通性"
-  if ! curl --fail --silent --show-error --proxy "http://127.0.0.1:$candidate_port" --noproxy '' \
+  if curl --fail --silent --show-error --head --proxy "http://127.0.0.1:$candidate_port" --noproxy '' \
       --connect-timeout 5 --max-time 20 --retry 1 --retry-delay 2 \
-      https://api.github.com/zen -o "$TMP/proxy-check"; then
-    warn '代理连通性检查失败；不会在后续步骤中假设代理可用。'
+      https://github.com/ -o /dev/null; then
+    :
+  else
+    proxy_rc=$?
+    step_failure "通过 127.0.0.1:$candidate_port 访问 GitHub 失败（curl $proxy_rc）" '检查代理端口、节点及规则后重试。'
     return 1
   fi
   export PROXY_PORT="$candidate_port"
   export_proxy_env
   if [ "$DE" = gnome ] && command -v gsettings >/dev/null 2>&1; then
-    gsettings set org.gnome.system.proxy mode 'manual' || return 1
-    gsettings set org.gnome.system.proxy.http host '127.0.0.1' || return 1
-    gsettings set org.gnome.system.proxy.http port "$PROXY_PORT" || return 1
-    gsettings set org.gnome.system.proxy.https host '127.0.0.1' || return 1
-    gsettings set org.gnome.system.proxy.https port "$PROXY_PORT" || return 1
-    gsettings set org.gnome.system.proxy.ftp host '127.0.0.1' || return 1
-    gsettings set org.gnome.system.proxy.ftp port "$PROXY_PORT" || return 1
-    gsettings set org.gnome.system.proxy.socks host '127.0.0.1' || return 1
-    gsettings set org.gnome.system.proxy.socks port "$PROXY_PORT" || return 1
-    gsettings set org.gnome.system.proxy ignore-hosts "['localhost', '127.0.0.0/8', '::1']" || return 1
+    if ! {
+      gsettings set org.gnome.system.proxy mode 'manual' &&
+      gsettings set org.gnome.system.proxy.http host '127.0.0.1' &&
+      gsettings set org.gnome.system.proxy.http port "$PROXY_PORT" &&
+      gsettings set org.gnome.system.proxy.https host '127.0.0.1' &&
+      gsettings set org.gnome.system.proxy.https port "$PROXY_PORT" &&
+      gsettings set org.gnome.system.proxy.ftp host '127.0.0.1' &&
+      gsettings set org.gnome.system.proxy.ftp port "$PROXY_PORT" &&
+      gsettings set org.gnome.system.proxy.socks host '127.0.0.1' &&
+      gsettings set org.gnome.system.proxy.socks port "$PROXY_PORT" &&
+      gsettings set org.gnome.system.proxy ignore-hosts "['localhost', '127.0.0.0/8', '::1']"
+    }; then
+      step_failure 'GNOME 代理设置写入失败' '请在当前登录的 GNOME 桌面会话中运行并检查代理设置权限。'
+      return 1
+    fi
   else
     warn "已为当前安装进程设置代理环境变量；$DESKTOP 桌面未配置系统代理，请在桌面网络设置中选择手动代理。"
   fi
@@ -2831,12 +2849,9 @@ enter_configured_zsh() {
   exec zsh -i
 }
 
-main() {
-  preflight
-  results_init || die '无法初始化执行统计。'
-  printf '\nUbuntu 初始化器 %s\n自动检查全部软件：缺失安装、最新跳过、有更新询问 [Y/n]。\n' "$INSTALLER_VERSION"
+initialization_steps() {
   optional '家目录标准文件夹英文名称' user_dirs_setup
-  if [ ! -f "$STATE/proxy-tool" ]; then
+  if [ "$bootstrap_proxy" = yes ]; then
     say '第一阶段：配置 GitHub hosts'
     run_step 'GitHub hosts' github_hosts || die 'GitHub hosts 配置失败；修复网络后重新运行。'
     say '第一阶段：探测并配置国内 APT 镜像'
@@ -2845,7 +2860,9 @@ main() {
     say '第一阶段：选择并安装代理工具'
     run_step '代理工具安装' proxy_setup || die '代理工具尚未安装完成；重新运行将重试第一阶段。'
     optional Ticktop ticktop_install
+    [ "${PLAN_ONLY:-0}" != 1 ] || return 0
     say '第一阶段已完成，本次到此结束。'
+    step_progress notice '请配置并启动代理，然后再次运行 Ubuntu 初始化。'
     printf '请先配置所选代理工具的内核、订阅和节点并启动代理，再次执行同一个脚本继续第二阶段。\n'
     print_summary
     return $?
@@ -2886,8 +2903,20 @@ main() {
   optional swap swap_setup
   optional 'Remmina/scrcpy/VLC' apt install -y --no-install-recommends remmina remmina-plugin-rdp remmina-plugin-secret scrcpy vlc
   optional 'mpv 播放器' apt install -y --no-install-recommends mpv
+  [ "${PLAN_ONLY:-0}" != 1 ] || return 0
   print_summary || return $?
   enter_configured_zsh
+}
+
+main() {
+  if [ ! -f "$STATE/proxy-tool" ]; then bootstrap_proxy=yes; else bootstrap_proxy=no; fi
+  if [ "${ENVKIT_STEP_PROGRESS:-}" = 1 ]; then
+    (PLAN_ONLY=1; initialization_steps)
+  fi
+  preflight
+  results_init || die '无法初始化执行统计。'
+  printf '\nUbuntu 初始化器 %s\n自动检查全部软件：缺失安装、最新跳过、有更新询问 [Y/n]。\n' "$INSTALLER_VERSION"
+  initialization_steps
 }
 
 # Single execution entry point.
