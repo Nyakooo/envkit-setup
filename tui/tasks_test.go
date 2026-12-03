@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-func TestPackageDownloadsRunConcurrentlyAndInstallTogether(t *testing.T) {
+func TestPackageDownloadsRunConcurrentlyAndInstallAsReady(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("ENVKIT_TEST_DIR", dir)
@@ -23,8 +23,12 @@ touch "$ENVKIT_TEST_DIR/$package.ready"
 while [ ! -f "$ENVKIT_TEST_DIR/alpha.ready" ] || [ ! -f "$ENVKIT_TEST_DIR/beta.ready" ]; do
 	sleep 0.01
 done
+if [ "$package" = beta ]; then
+ while [ ! -f "$ENVKIT_TEST_DIR/transactions" ]; do sleep 0.01; done
+fi
 touch "$package.deb"
 `,
+		"dpkg-query": "#!/bin/sh\nprintf 'installed\\t2'\n",
 		"sudo": `#!/bin/sh
 printf '%s\n' "$*" >> "$ENVKIT_TEST_DIR/transactions"
 `,
@@ -57,7 +61,7 @@ printf '%s\n' "$*" >> "$ENVKIT_TEST_DIR/transactions"
 		t.Fatal(err)
 	}
 	tx := string(data)
-	if strings.Count(tx, "\n") != 1 || !strings.Contains(tx, "/alpha.deb") || !strings.Contains(tx, "/beta.deb") {
-		t.Fatalf("expected one APT transaction containing both packages: %s", tx)
+	if strings.Count(tx, "\n") != 2 || !strings.Contains(strings.Split(tx, "\n")[0], "/alpha.deb") || !strings.Contains(tx, "/beta.deb") {
+		t.Fatalf("expected sequential transactions starting with alpha: %s", tx)
 	}
 }

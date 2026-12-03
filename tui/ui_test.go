@@ -57,12 +57,15 @@ func TestUpdateClickTargets(t *testing.T) {
 	}
 	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
 	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	if len(m.pending) != 1 || m.pending[0] != 1 {
-		t.Fatal("Enter should open the current item's plan")
+	if !m.itemDetails || len(m.pending) != 0 {
+		t.Fatal("Enter should open item details")
 	}
 	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m.rows[3] = result{update: true}
+	m.cursor = 3
+	m.Update(tea.KeyMsg{Type: tea.KeySpace})
 	click(2, m.footerY())
-	if len(m.pending) != 2 {
-		t.Fatal("the batch button should include all available updates")
+	if !m.authorizing || len(m.pending) != 1 || m.pending[0] != 3 {
+		t.Fatal("batch click should start the selected update")
 	}
 }

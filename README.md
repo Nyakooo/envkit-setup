@@ -13,8 +13,18 @@ Ubuntu 桌面环境初始化脚本。配置软件源、代理、开发工具和�
 
 ## 快速开始
 
+以下命令从 `master` 分支下载 Ubuntu 初始化脚本，并保留终端输入供安装时交互。EnvKit TUI 的安装方式见下方 [EnvKit TUI](#envkit-tui)。
+
 ```sh
-script=$(curl -fsSL --connect-timeout 8 --max-time 60 "https://raw.githubusercontent.com/Nyakooo/envkit-setup/master/install-ubuntu.sh") && [ -n "$script" ] && sh -c "$script"
+(
+  script=$(mktemp) || exit 1
+  trap 'rm -f "$script"' EXIT
+  curl -fsSL --connect-timeout 8 --max-time 60 \
+    "https://raw.githubusercontent.com/Nyakooo/envkit-setup/master/install-ubuntu.sh" \
+    -o "$script" &&
+    [ -s "$script" ] &&
+    sh "$script"
+)
 ```
 
 本地运行：
@@ -103,7 +113,7 @@ Zed 安装到 `~/.local/zed.app/`，添加应用菜单入口和 `~/.local/bin/ze
 
 | 项目 | 配置结果 |
 | --- | --- |
-| CapsLock / Esc | 通过 keyd 双向互换，保留已有自定义 keyd 配置；冲突时停止该项 |
+| CapsLock / Esc | 本机键盘通过 keyd 双向互换，自动让名称含 KVM 或 GL.iNet 的键盘沿用控制端交换，无需选择。其他设备可一次性用 `ENVKIT_PASSTHROUGH_KEYBOARDS="厂商ID:产品ID"` 指定完整透传列表（空值表示全部由 Ubuntu 交换），保留已有自定义 keyd 配置；冲突时停止该项 |
 | 截图 | `Ctrl+Alt+A`、`Print` 调用 Flameshot，移除这两个按键的冲突绑定 |
 | 启动器 | `Super+空格` 打开 Vicinae |
 | 剪贴板 | `Super+V` 打开 Copyous，隐藏顶部栏图标 |
@@ -180,7 +190,7 @@ envkit update
 
 - 打开时自动检查软件列表，逐项显示结果。APT 项读取系统的候选版本，可按 `R` 刷新 APT 索引后重新检查。
 - `1` 打开软件管理，`2` 打开 Ubuntu 初始化。初始化从开始就显示当前阶段的完整步骤清单，并更新每项状态。失败时会在清单下方显示原因，确认和密码等交互仍在界面内完成。按 `F2` 查看日志，按 Ctrl+C 中断初始化。初始化结束后，按 `F3` 查看失败项目及原因。
-- 软件管理打开后并行检查清单中的所有软件，列表显示当前版本、可用版本和执行状态。检查完成后，按 `b` 或点击「批量更新」可确认全部可更新项，按 `Enter` 或点击行内「更新」可确认当前项。`r` 重新检查，`R` 刷新 APT 索引，`F2` 查看日志。
-- 下载最多四路并行。独立二进制可并行替换，下载成功的 APT 软件包合并为一次安装事务。Ubuntu 初始化仍按代理、软件源和系统配置的依赖顺序执行，日常批量更新从软件管理页发起。
+- 软件管理打开后并行检查清单中的所有软件，列表显示当前版本、可用版本和执行状态。检查完成后，按 `b` 更新全部可更新项，或用空格勾选后按 `b` 更新所选项。`Enter` 查看详情，可单独更新或安装。`t` 重试本次失败项。`r` 重新检查，`R` 刷新 APT 索引，`F2` 查看日志。
+- 下载最多四路并行。独立二进制可并行替换，每个 APT 软件包下载就绪后进入串行安装队列，逐项核对已安装版本。Ubuntu 初始化仍按代理、软件源和系统配置的依赖顺序执行，日常批量更新从软件管理页发起。
 
 本地开发使用 `go run ./tui`，构建使用 `go build -o envkit ./tui`。发布流程由 `vX.Y.Z` tag 触发。

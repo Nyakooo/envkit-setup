@@ -15,6 +15,7 @@ import (
 type taskEvent struct {
 	index       int
 	status, log string
+	current     string
 	done        bool
 }
 type taskPlan struct {
@@ -39,7 +40,7 @@ func executeTasks(ctx context.Context, plan []taskPlan, home string, events chan
 		}
 	}
 	finish := func(task taskPlan, err error) {
-		event := taskEvent{index: task.index, status: "完成", done: true}
+		event := taskEvent{index: task.index, status: "完成", done: true, current: task.state.next}
 		if err != nil {
 			event.status = "失败"
 			event.log = err.Error()
@@ -73,39 +74,34 @@ func executeTasks(ctx context.Context, plan []taskPlan, home string, events chan
 				finish(task, err)
 				return
 			}
+			emit("等待安装", "")
 			packages <- preparedPackage{task, file}
-			emit("安装包就绪", "")
 		})
 	}
 
-	preparation.Wait()
-	close(packages)
-	var ready []preparedPackage
-	args := []string{"-n", "apt-get", "-o", "DPkg::Lock::Timeout=120", "install", "-y", "--no-install-recommends"}
+	go func() {
+		preparation.Wait()
+		close(packages)
+	}()
 	for pkg := range packages {
-		ready = append(ready, pkg)
-		args = append(args, pkg.file)
-	}
-	if len(ready) > 0 {
-		command := exec.CommandContext(ctx, "sudo", args...)
-		command.Env = append(os.Environ(), "LC_ALL=C")
-		lastStatus := ""
-		emit := func(status, log string) {
-			if status != lastStatus {
-				for _, pkg := range ready {
-					send(taskEvent{index: pkg.task.index, status: status})
-				}
-				lastStatus = status
-			}
-			if log != "" {
-				send(taskEvent{index: ready[0].task.index, status: status, log: log})
-			}
+		task := pkg.task
+		emit := func(status, line string) {
+			send(taskEvent{index: task.index, status: status, log: line})
 		}
 		emit("安装中", "")
-		err := stream(command, emit, "安装中")
-		for _, pkg := range ready {
-			finish(pkg.task, err)
+		cmd := exec.CommandContext(ctx, "sudo", "-n", "apt-get", "-o", "DPkg::Lock::Timeout=120", "install", "-y", "--no-install-recommends", pkg.file)
+		cmd.Env = append(os.Environ(), "LC_ALL=C")
+		err := stream(cmd, emit, "安装中")
+		if err == nil {
+			output, queryErr := exec.CommandContext(ctx, "dpkg-query", "-W", "-f=${db:Status-Status}\t${Version}", task.item.pkg).Output()
+			status, version, _ := strings.Cut(strings.TrimSpace(string(output)), "\t")
+			if queryErr != nil || status != "installed" || exec.CommandContext(ctx, "dpkg", "--compare-versions", version, "ge", task.state.next).Run() != nil {
+				err = fmt.Errorf("安装后版本核对失败（目标 %s，实际 %s）", task.state.next, version)
+			} else {
+				task.state.next = version
+			}
 		}
+		finish(task, err)
 	}
 	workers.Wait()
 }
@@ -163,7 +159,7 @@ func preparePackage(ctx context.Context, task taskPlan, parent string, downloads
 				}
 				if fields["Package"] != task.item.pkg || (fields["Architecture"] != runtime.GOARCH && fields["Architecture"] != "all") {
 					err = fmt.Errorf("发布包的软件包名称或架构不匹配")
-				} else if !compare(ctx, task.state.current, fields["Version"]) ||
+				} else if (task.state.current != "" && !compare(ctx, task.state.current, fields["Version"])) ||
 					(task.item.pkg == "chatgpt" && task.state.next != fields["Version"]) {
 					err = fmt.Errorf("发布包版本不匹配")
 				}
@@ -189,6 +185,7 @@ type logWriter struct {
 	pending string
 	emit    func(string, string)
 	status  string
+	last    string
 }
 
 func (w *logWriter) Write(bytes []byte) (int, error) {
@@ -205,6 +202,7 @@ func (w *logWriter) Write(bytes []byte) (int, error) {
 			if strings.Contains(line, "Waiting for cache lock") {
 				status = "等待 APT 锁"
 			}
+			w.last = line
 			w.emit(status, line)
 		}
 	}
@@ -217,6 +215,9 @@ func stream(command *exec.Cmd, emit func(string, string), status string) error {
 	err := command.Run()
 	if writer.pending != "" {
 		io.WriteString(writer, "\n")
+	}
+	if err != nil && writer.last != "" {
+		return fmt.Errorf("%w · %s", err, writer.last)
 	}
 	return err
 }

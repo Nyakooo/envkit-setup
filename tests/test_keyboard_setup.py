@@ -12,6 +12,7 @@ class KeyboardSetupTests(unittest.TestCase):
     def run_setup(self, path, extra='', *, codename='resolute', candidate='2.5.0', failure='', packaged_binary=False):
         source = SCRIPT.read_text().split('\n# Single execution entry point.', 1)[0]
         source = source.replace('/etc/keyd', str(path / 'keyd'))
+        source = source.replace('/dev/input', str(path / 'input')).replace('/sys/class/input', str(path / 'sys-input'))
         binary = path / 'bin/keyd.rvaiya'
         source = source.replace('/usr/bin/keyd.rvaiya', str(binary))
         if packaged_binary:
@@ -67,11 +68,44 @@ gsettings() {
 dconf() { echo unexpected-dconf >> "$TMP/calls"; return 99; }
 keyboard_setup
 ''' + extra
-        result = subprocess.run(['sh', '-c', source + '\n' + stub, 'test', str(path)],
+        script = path / 'keyboard-test.sh'
+        script.write_text(source + '\n' + stub)
+        result = subprocess.run(['sh', str(script), str(path)],
                                 stdin=subprocess.DEVNULL, capture_output=True, text=True,
                                 env=dict(os.environ, CODENAME=codename, CANDIDATE=candidate,
                                          FAILURE=failure))
         return result
+
+    def test_auto_detects_kvm_without_prompt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            (path / 'options').write_text('[]')
+            links = path / 'input/by-id'
+            links.mkdir(parents=True)
+            for index, name in enumerate(['Example KVM Keyboard', 'Wireless Keyboard']):
+                event = f'event{index}'
+                node = path / 'sys-input' / event / 'device'
+                (node / 'id').mkdir(parents=True)
+                (node / 'name').write_text(name)
+                (node / 'id/vendor').write_text('1234')
+                (node / 'id/product').write_text(f'000{index}')
+                (links / f'usb-{index}-event-kbd').symlink_to('../' + event)
+            result = self.run_setup(path)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            config = (path / 'keyd/ubuntu-init.conf').read_text()
+            self.assertIn('-1234:0000', config)
+            self.assertNotIn('-1234:0001', config)
+
+    def test_remembers_passthrough_devices_even_when_disconnected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            (path / 'options').write_text('[]')
+            (path / 'keyd').mkdir()
+            config = path / 'keyd/ubuntu-init.conf'
+            config.write_text('# ubuntu-init Caps/Esc swap\n[ids]\n*\n-1234:abcd\n-2222:1111\n')
+            result = self.run_setup(path)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('[ids]\n*\n-1234:abcd\n-2222:1111\n', config.read_text())
 
     def test_keyd_migrates_both_old_modes_and_reruns_without_input(self):
         import ast
@@ -213,8 +247,8 @@ cleanup_legacy_proxy_env() { :; }
 optional() { printf 'STEP:%s\\n' "$1"; }
 chsh() { :; }
 """
-        result = subprocess.run(['sh', '-c', functions + '\n' + stub + '\n' + dispatch,
-                                 'test'], capture_output=True, text=True)
+        result = subprocess.run(['sh'], input=functions + '\n' + stub + '\n' + dispatch,
+                                capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         for label in ['家目录标准文件夹英文名称', 'Caps/Esc 互换（keyd）', 'Remmina/scrcpy/VLC', 'WowType 输入法']:
             self.assertIn('STEP:' + label, result.stdout)

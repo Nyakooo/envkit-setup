@@ -1,5 +1,5 @@
 #!/bin/sh
-# Interactive Ubuntu desktop setup. POSIX sh entry point for `sh -c ...` use.
+# Interactive Ubuntu desktop setup. Run with POSIX sh.
 set -eu
 
 INSTALLER_VERSION=0.8.2
@@ -1202,15 +1202,43 @@ for path in root.glob('*.conf'):
         raise SystemExit(f'保留已有 keyd 配置 {path}；请先合并 Caps/Esc 规则后重试。')
 PYKEYDCONFLICT
   [ "$?" -eq 0 ] || return 1
-  cat > "$TMP/keyboard-keyd.conf" <<'KEYDCONF'
-# ubuntu-init Caps/Esc swap
-[ids]
-*
+  python3 - > "$TMP/keyboard-keyd.conf" <<'PYKEYDIDS' || return 1
+import os, re
+from pathlib import Path
 
-[main]
-capslock = esc
-esc = capslock
-KEYDCONF
+config = Path('/etc/keyd/ubuntu-init.conf')
+previous = config.read_text() if config.exists() else ''
+excluded = set(re.findall(r'^-([0-9a-f]{4}:[0-9a-f]{4})$', previous, re.M))
+manual = '# Manual keyboard input sources'
+override = os.environ.get('ENVKIT_PASSTHROUGH_KEYBOARDS')
+if override is not None:
+    excluded = set(override.lower().split())
+    if not all(re.fullmatch(r'[0-9a-f]{4}:[0-9a-f]{4}', device) for device in excluded):
+        raise SystemExit('ENVKIT_PASSTHROUGH_KEYBOARDS 需要空格分隔的 USB 设备 ID。')
+    previous = manual
+elif manual not in previous and '# Keyboard input sources selected' not in previous:
+    # A KVM presents a USB keyboard to its target. Keep previously seen IDs
+    # when the corresponding hardware is disconnected during a later run.
+    for link in Path('/dev/input').glob('by-*/*-event-kbd'):
+        node = Path('/sys/class/input') / link.resolve().name / 'device'
+        try:
+            name = (node / 'name').read_text()
+            if re.search(r'kvm|gli[. -]?net', name, re.I):
+                vendor = (node / 'id/vendor').read_text().strip()
+                product = (node / 'id/product').read_text().strip()
+                excluded.add(f'{vendor}:{product}')
+        except FileNotFoundError:
+            continue
+else:
+    previous = manual
+print('# ubuntu-init Caps/Esc swap')
+if manual in previous:
+    print(manual)
+print('[ids]\n*')
+for device in sorted(excluded):
+    print('-' + device)
+print('\n[main]\ncapslock = esc\nesc = capslock')
+PYKEYDIDS
   xkb_changed=yes
   if python3 - "$current" "$desired" <<'PYXKBCOMPARE'
 import ast, sys
@@ -1246,9 +1274,7 @@ PYVERIFY
         sudo systemctl is-active --quiet keyd; then
       rm -f "$STATE/keyboard-remap-mode" "$STATE/keyboard-dconf-editor-migrated" || return 1
       record_step_event change
-      printf '%s\n' '已配置标准 keyd：CapsLock ↔ Esc 双向互换，统一应用于所有键盘。' \
-        '旧 GNOME Caps/Esc 映射已清理；无需选择模式或手动改配置，建议注销重新登录。' \
-        '请分别在 A 本机和 B 经 IPKVM 验证 Caps → Esc、Esc → CapsLock。'
+      say 'Caps/Esc 互换已生效；已在控制端交换的键盘沿用其输入。'
       return 0
     fi
   fi

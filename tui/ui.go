@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -25,22 +26,29 @@ type queueClosed struct{}
 type authorizationDone struct{ err error }
 
 type model struct {
-	ctx                            context.Context
-	home, ubuntu                   string
-	width, height, cursor, offset  int
-	remaining, frame               int
-	setup, help, busy, authorizing bool
-	rows                           []result
-	queue                          map[int]string
-	logs                           []string
-	pending                        []int
-	details                        bool
-	checks                         chan int
-	console                        *console
+	ctx                             context.Context
+	home, ubuntu                    string
+	width, height, cursor, offset   int
+	remaining, frame                int
+	setup, help, busy, authorizing  bool
+	rows                            []result
+	queue                           map[int]string
+	logs                            []string
+	pending                         []int
+	details, itemDetails, navigated bool
+	order                           []int
+	selected                        map[int]bool
+	failures                        map[int]string
+	checks                          chan int
+	console                         *console
 }
 
 func newModel(ctx context.Context, home, ubuntu string) *model {
-	return &model{ctx: ctx, home: home, ubuntu: ubuntu, width: 95, height: 25, rows: make([]result, len(catalog)), queue: map[int]string{}}
+	order := make([]int, len(catalog))
+	for i := range order {
+		order[i] = i
+	}
+	return &model{selected: map[int]bool{}, failures: map[int]string{}, order: order, ctx: ctx, home: home, ubuntu: ubuntu, width: 95, height: 25, rows: make([]result, len(catalog)), queue: map[int]string{}}
 }
 func (m *model) Init() tea.Cmd { return m.scan() }
 
@@ -92,6 +100,9 @@ type queuedEvent struct {
 }
 
 func (m *model) startTasks() tea.Cmd {
+	clear(m.selected)
+	clear(m.queue)
+	clear(m.failures)
 	plan := make([]taskPlan, 0, len(m.pending))
 	for _, i := range m.pending {
 		plan = append(plan, taskPlan{i, catalog[i], m.rows[i]})
@@ -173,13 +184,25 @@ func (m *model) prepare(all bool) {
 		return
 	}
 	for i, row := range m.rows {
-		if all && row.update || !all && i == m.cursor && row.update {
+		if all && row.update && (len(m.selected) == 0 || m.selected[i]) || !all && i == m.order[m.cursor] && (row.update || row.status == "未安装") {
 			m.pending = append(m.pending, i)
 		}
 	}
 }
 
+func (m *model) batch() tea.Cmd {
+	m.prepare(true)
+	if len(m.pending) == 0 {
+		return nil
+	}
+	return m.confirm()
+}
+
 func (m *model) switchPage(setup bool) {
+	if m.authorizing || m.busy {
+		return
+	}
+	m.itemDetails = false
 	m.setup = setup
 	m.pending = nil
 }
@@ -190,6 +213,14 @@ func (m *model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		m.rows[msg.index] = msg.result
 		m.remaining--
 		if m.remaining == 0 {
+			for i := range m.selected {
+				if !m.rows[i].update {
+					delete(m.selected, i)
+				}
+			}
+			if !m.navigated && len(m.queue) == 0 {
+				sort.SliceStable(m.order, func(i, j int) bool { return m.rows[m.order[i]].update && !m.rows[m.order[j]].update })
+			}
 			m.log("检查完成")
 		}
 		return m, m.checkNext()
@@ -200,6 +231,15 @@ func (m *model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case queuedEvent:
 		m.queue[msg.index] = msg.status
+		if msg.done && msg.status == "完成" {
+			row := &m.rows[msg.index]
+			row.current = msg.current
+			row.update = false
+			row.status = "已是最新"
+		}
+		if msg.done && msg.status == "失败" {
+			m.failures[msg.index] = msg.log
+		}
 		if msg.log != "" {
 			m.log(catalog[msg.index].name + " · " + msg.log)
 		}
@@ -207,7 +247,7 @@ func (m *model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 	case queueClosed:
 		m.busy = false
 		m.log("批量任务执行结束")
-		return m, m.scan()
+		return m, nil
 	case consoleOutput:
 		m.console.appendOutput(msg)
 		return m, m.console.next()
@@ -273,17 +313,17 @@ func (m *model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 				}
 				return m, nil
 			}
-			if m.help || m.details {
+			if m.help || m.details || m.itemDetails {
 				return m, nil
 			}
 			if m.setup && msg.Y == 6 {
 				m.prepare(false)
 				return m, nil
 			}
-			if !m.setup && msg.Y == m.footerY() {
+			if !m.setup && msg.Y == m.footerY() && !m.busy && m.remaining == 0 {
 				switch {
 				case msg.X < 15:
-					m.prepare(true)
+					return m, m.batch()
 				case msg.X < 25:
 					if !m.busy {
 						return m, m.scan()
@@ -296,6 +336,7 @@ func (m *model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 			if !m.setup && msg.X > 0 && msg.X < m.listWidth()-1 && msg.Y >= 4 && msg.Y < 4+m.visibleRows() {
 				row := m.offset + msg.Y - 4
 				if row < len(m.rows) {
+					m.navigated = true
 					m.cursor = row
 					nameWidth, versionWidth := m.columnWidths()
 					buttonStart := 1 + nameWidth + 2*versionWidth
@@ -307,9 +348,11 @@ func (m *model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if !m.setup && !m.help && !m.details && len(m.pending) == 0 {
 			if msg.Button == tea.MouseButtonWheelUp {
+				m.navigated = true
 				m.cursor--
 			}
 			if msg.Button == tea.MouseButtonWheelDown {
+				m.navigated = true
 				m.cursor++
 			}
 		}
@@ -347,6 +390,8 @@ func (m *model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		case "esc":
 			if m.details {
 				m.details = false
+			} else if m.itemDetails {
+				m.itemDetails = false
 			} else if m.help {
 				m.help = false
 			} else if m.authorizing {
@@ -373,6 +418,26 @@ func (m *model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 		}
+		if m.itemDetails {
+			if key == "r" && !m.busy && m.remaining == 0 {
+				i := m.order[m.cursor]
+				m.remaining = 1
+				m.rows[i] = result{}
+				return m, tea.Batch(ticker(), func() tea.Msg { return checked{i, check(m.ctx, catalog[i], m.home)} })
+			}
+			if key == "enter" && !m.busy && m.remaining == 0 {
+				m.prepare(false)
+				if len(m.pending) > 0 {
+					m.itemDetails = false
+					return m, m.confirm()
+				}
+			}
+			return m, nil
+		}
+		switch key {
+		case "down", "j", "up", "k", "home", "end", "pgdown", "pgup":
+			m.navigated = true
+		}
 		switch key {
 		case "1", "left", "h":
 			m.switchPage(false)
@@ -394,11 +459,36 @@ func (m *model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 			m.cursor += m.visibleRows()
 		case "pgup":
 			m.cursor -= m.visibleRows()
+		case " ":
+			i := m.order[m.cursor]
+			if !m.setup && !m.busy && m.remaining == 0 && m.rows[i].update {
+				if m.selected[i] {
+					delete(m.selected, i)
+				} else {
+					m.selected[i] = true
+				}
+			}
 		case "enter":
-			m.prepare(false)
+			if m.setup {
+				m.prepare(false)
+			} else {
+				m.itemDetails = true
+				m.navigated = true
+			}
 		case "b":
 			if !m.setup {
-				m.prepare(true)
+				return m, m.batch()
+			}
+		case "t":
+			if !m.setup && !m.busy && m.remaining == 0 {
+				for i := range catalog {
+					if _, ok := m.failures[i]; ok && (m.rows[i].update || m.rows[i].status == "未安装") {
+						m.pending = append(m.pending, i)
+					}
+				}
+				if len(m.pending) > 0 {
+					return m, m.confirm()
+				}
 			}
 		case "r":
 			if !m.setup && !m.busy {
@@ -494,7 +584,18 @@ func (m *model) View() string {
 	}
 	tabs[active] = ocean.Render(tabs[active])
 	header := "envkit  " + strings.Join(tabs, "  ") + muted.Render("  Ubuntu "+m.ubuntu)
-	footer := ocean.Render(column("[批量更新] b", 15)) + muted.Render(column("r 重查", 10)+column("? 帮助", 8)+"F2 日志")
+	label := fmt.Sprintf("b 更新全部 %d", m.countUpdates())
+	if len(m.selected) > 0 {
+		label = fmt.Sprintf("b 更新所选 %d", len(m.selected))
+	}
+	footer := column(label, 15) + column("r 重查", 10) + column("? 帮助", 8) + "F2 日志  空格 勾选  Enter 详情"
+	if m.remaining > 0 || m.busy {
+		footer = "↑↓ 浏览    Enter 详情    F2 日志"
+	}
+	if len(m.failures) > 0 && !m.busy && m.remaining == 0 {
+		footer = column(label, 15) + column("r 重查", 10) + column("? 帮助", 8) + "t 重试失败项  F2 日志"
+	}
+	footer = muted.Render(ansi.Truncate(footer, m.width, "…"))
 	switch {
 	case m.details:
 		logs := m.logs[max(0, len(m.logs)-m.visibleRows()):]
@@ -503,8 +604,23 @@ func (m *model) View() string {
 			lines[i] = ansi.Truncate(line, m.width-2, "…")
 		}
 		return header + "\n" + panel(m.width, "执行日志 · F2 / Esc 返回", lines)
+	case m.itemDetails:
+		i := m.order[m.cursor]
+		row := m.rows[i]
+		lines := []string{"当前  " + row.current, "可用  " + row.next, row.status}
+		if state := m.queue[i]; state != "" {
+			lines = append(lines, state)
+		}
+		if reason := m.failures[i]; reason != "" {
+			lines = append(lines, reason)
+		}
+		action := "r 重查此项    Esc 返回"
+		if !m.busy && m.remaining == 0 && (row.update || row.status == "未安装") {
+			action = "Enter " + map[bool]string{true: "更新", false: "安装"}[row.update] + "    " + action
+		}
+		return header + "\n" + panel(m.width, catalog[i].name, append(lines, action))
 	case m.help:
-		return header + "\n" + panel(m.width, "快捷键", []string{"1 / 2 · 软件管理 / Ubuntu 初始化", "↑↓ / jk · 移动   Home / End · 首尾", "Enter · 更新当前项   b · 批量更新", "r · 重查状态   R · 刷新 APT 索引", "Enter · 确认   Esc · 返回   q · 退出"})
+		return header + "\n" + panel(m.width, "快捷键", []string{"1 / 2 · 软件管理 / Ubuntu 初始化", "↑↓ / jk · 移动   Home / End · 首尾", "Enter · 详情   空格 · 勾选   b · 批量更新   t · 重试失败项", "r · 重查状态   R · 刷新 APT 索引", "Enter · 确认   Esc · 返回   q · 退出"})
 	case len(m.pending) > 0:
 		lines := []string{"[确认] [返回]  Enter / Esc"}
 		if m.setup {
@@ -529,15 +645,29 @@ func (m *model) View() string {
 	}
 	title := fmt.Sprintf("并行检查 %d/%d", len(catalog)-m.remaining, len(catalog))
 	if m.busy {
-		title = "并行更新"
+		title = "更新中"
 	} else if m.remaining == 0 {
 		title = fmt.Sprintf("软件清单 · %d 项可更新", m.countUpdates())
 	}
+	if len(m.queue) > 0 {
+		done := 0
+		for _, state := range m.queue {
+			if state == "完成" {
+				done++
+			}
+		}
+		title += fmt.Sprintf(" · 本次 %d 项 · 完成 %d · 失败 %d", len(m.queue), done, len(m.failures))
+	}
 	listWidth := m.listWidth()
 	nameWidth, versionWidth := m.columnWidths()
-	lines := []string{muted.Render(column("软件", nameWidth) + column("当前", versionWidth) + column("可用", versionWidth) + "状态")}
+	versionsHeader := column("当前", versionWidth) + column("可用", versionWidth)
+	if listWidth < 65 {
+		versionsHeader = column("当前 → 可用", 2*versionWidth)
+	}
+	lines := []string{muted.Render(column("软件", nameWidth) + versionsHeader + "状态")}
 	count := m.visibleRows()
-	for i := m.offset; i < min(m.offset+count, len(catalog)); i++ {
+	for pos := m.offset; pos < min(m.offset+count, len(catalog)); pos++ {
+		i := m.order[pos]
 		row := m.rows[i]
 		state := row.status
 		if taskState, ok := m.queue[i]; ok && m.busy {
@@ -557,9 +687,25 @@ func (m *model) View() string {
 				}
 			}
 		}
-		line := column(catalog[i].name, nameWidth) + column(row.current, versionWidth) + column(row.next, versionWidth) + ansi.Truncate(state, max(1, listWidth-2-nameWidth-versionWidth*2), "…")
-		if i == m.cursor {
+		name := catalog[i].name
+		if m.selected[i] {
+			name = "✓ " + name
+		}
+		versionCells := column(row.current, versionWidth) + column(row.next, versionWidth)
+		if listWidth < 65 {
+			v := row.current
+			if row.next != "" && row.next != row.current {
+				v += " → " + row.next
+			}
+			versionCells = column(v, 2*versionWidth)
+		}
+		line := column(name, nameWidth) + versionCells + ansi.Truncate(state, max(1, listWidth-2-nameWidth-versionWidth*2), "…")
+		if pos == m.cursor {
 			line = selectedRow.Width(listWidth - 2).Render(line)
+		} else if m.queue[i] == "失败" {
+			line = lipgloss.NewStyle().Foreground(lipgloss.Color("203")).Render(line)
+		} else if row.status == "已是最新" {
+			line = muted.Render(line)
 		} else if row.update {
 			line = ocean.Render(line)
 		}

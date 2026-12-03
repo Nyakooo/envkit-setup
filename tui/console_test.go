@@ -15,6 +15,9 @@ func TestInitializerPreservesStandaloneScript(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !strings.Contains(source, "PYKEYDIDS") {
+		t.Fatal("embedded initializer must preserve keyboard source selection")
+	}
 	check := exec.Command("sh", "-n")
 	check.Stdin = strings.NewReader(source)
 	if out, err := check.CombinedOutput(); err != nil {
