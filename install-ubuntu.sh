@@ -2873,7 +2873,7 @@ main() {
   optional 'Antigravity App' antigravity_app
   optional AIQuota ai_quota
   optional 'Zed 编辑器' zed_editor
-  optional 'Rust 开发环境' apt install -y --no-install-recommends cargo rustc build-essential
+  optional 'Rust 开发环境' apt install -y --no-install-recommends cargo rustc build-essential pkg-config libasound2-dev
   optional 'Go 开发环境（七牛模块代理）' go_setup
   optional 'TRAE CN' trae_cn
   optional 'Copyous/Vicinae' launcher_setup
