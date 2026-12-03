@@ -13,18 +13,10 @@ Ubuntu 桌面环境初始化脚本。配置软件源、代理、开发工具和�
 
 ## 快速开始
 
-以下命令从 `master` 分支下载 Ubuntu 初始化脚本，并保留终端输入供安装时交互。EnvKit TUI 的安装方式见下方 [EnvKit TUI](#envkit-tui)。
+在终端运行以下命令。安装程序会读取终端输入，退出时自动删除临时下载的脚本。EnvKit TUI 的安装方式见下方 [EnvKit TUI](#envkit-tui)。
 
 ```sh
-(
-  script=$(mktemp) || exit 1
-  trap 'rm -f "$script"' EXIT
-  curl -fsSL --connect-timeout 8 --max-time 60 \
-    "https://raw.githubusercontent.com/Nyakooo/envkit-setup/master/install-ubuntu.sh" \
-    -o "$script" &&
-    [ -s "$script" ] &&
-    sh "$script"
-)
+curl -fsSL --connect-timeout 8 --max-time 60 https://raw.githubusercontent.com/Nyakooo/envkit-setup/master/bootstrap.sh | sh
 ```
 
 本地运行：
