@@ -116,13 +116,12 @@ func check(ctx context.Context, e entry, home string) result {
 		return result{current: current, status: "APT 源无候选版本"}
 	}
 	current := ""
-	binary := filepath.Join(home, ".local", "bin", e.binary)
+	launcher := filepath.Join(home, ".local", "bin", e.binary)
+	binary := launcher
 	if e.binary == "music-dl" {
-		if _, err := os.Stat(filepath.Join(filepath.Dir(binary), ".music-dl")); os.IsNotExist(err) {
-			binary = ""
-		}
+		binary = filepath.Join(filepath.Dir(launcher), ".music-dl")
 	}
-	if _, err := os.Stat(binary); binary != "" && os.IsNotExist(err) {
+	if _, err := os.Stat(binary); os.IsNotExist(err) {
 		binary = ""
 		if e.binary != "music-dl" {
 			binary, _ = exec.LookPath(e.binary)
@@ -141,6 +140,13 @@ func check(ctx context.Context, e entry, home string) result {
 	}
 	state := versions(ctx, current, next)
 	state.asset = bundle
+	if e.binary == "music-dl" && current == next {
+		script, err := os.ReadFile(launcher)
+		if os.IsNotExist(err) || err == nil && string(script) != musicDLLauncher {
+			state.update = true
+			state.status = "启动脚本可更新"
+		}
+	}
 	return state
 }
 
@@ -182,7 +188,7 @@ func releaseInstall(ctx context.Context, e entry, state result, home string, pro
 	if e.binary != "music-dl" {
 		return os.Rename(staged, target)
 	}
-	if err := os.MkdirAll(filepath.Join(home, "Music"), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Join(home, "Music", "music-dl"), 0755); err != nil {
 		return err
 	}
 	launcher := filepath.Join(dir, "launcher")
@@ -201,8 +207,10 @@ func releaseInstall(ctx context.Context, e entry, state result, home string, pro
 }
 
 const musicDLLauncher = `#!/bin/sh
+music_dir="$HOME/Music/music-dl"
+mkdir -p "$music_dir" && cd "$music_dir" || exit 1
 case "${1-}" in
-  ''|-*) exec "$HOME/.local/bin/.music-dl" --outdir "$HOME/Music" "$@" ;;
+  ''|-*) exec "$HOME/.local/bin/.music-dl" --outdir "$music_dir" "$@" ;;
   *) exec "$HOME/.local/bin/.music-dl" "$@" ;;
 esac
 `

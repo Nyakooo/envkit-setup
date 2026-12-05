@@ -2,7 +2,7 @@
 # Interactive Ubuntu desktop setup. Run with POSIX sh.
 set -eu
 
-INSTALLER_VERSION=0.8.3
+INSTALLER_VERSION=0.8.4
 STATE="$HOME/.local/state/ubuntu-init"
 TMP=""
 PLAN_ONLY=0
@@ -768,11 +768,13 @@ music_dl_install() {
 }
 
 music_dl_configure() {
-  mkdir -p "$HOME/Music" || return 1
+  mkdir -p "$HOME/Music/music-dl" || return 1
   cat > "$TMP/music-dl-launcher" <<'EOF' || return 1
 #!/bin/sh
+music_dir="$HOME/Music/music-dl"
+mkdir -p "$music_dir" && cd "$music_dir" || exit 1
 case "${1-}" in
-  ''|-*) exec "$HOME/.local/bin/.music-dl" --outdir "$HOME/Music" "$@" ;;
+  ''|-*) exec "$HOME/.local/bin/.music-dl" --outdir "$music_dir" "$@" ;;
   *) exec "$HOME/.local/bin/.music-dl" "$@" ;;
 esac
 EOF
