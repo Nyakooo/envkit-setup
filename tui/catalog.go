@@ -33,6 +33,7 @@ var catalog = []entry{
 	{name: "LocalSend", pkg: "localsend", repo: "localsend/localsend", pattern: regexp.MustCompile(map[string]string{"amd64": `linux-x86-64\.deb$`, "arm64": `linux-(aarch64|arm-?64)\.deb$`}[runtime.GOARCH])},
 	{name: "Music DL CLI", repo: "guohuiyuan/go-music-dl", file: "go-music-dl_linux_" + runtime.GOARCH + ".tar.gz", binary: "music-dl", member: "music-dl", versionArg: "--version"},
 	{name: "Vicinae", pkg: "vicinae"},
+	{name: "WowType", pkg: "wowtype", repo: "Gloridust/WowType"},
 	{name: "Docker CE", pkg: "docker-ce"},
 	{name: "Docker CLI", pkg: "docker-ce-cli"},
 	{name: "Docker Compose", pkg: "docker-compose-plugin"},
@@ -73,7 +74,7 @@ func compare(ctx context.Context, current, next string) bool {
 	return exec.CommandContext(ctx, "dpkg", "--compare-versions", current, "lt", next).Run() == nil
 }
 
-func check(ctx context.Context, e entry, home string) result {
+func check(ctx context.Context, e entry, home, ubuntu string) result {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	if e.amd64Only && runtime.GOARCH != "amd64" {
@@ -92,6 +93,9 @@ func check(ctx context.Context, e entry, home string) result {
 			if e.pkg == "chatgpt" {
 				next, bundle, err = chatGPTLatest(ctx)
 			} else {
+				if e.pkg == "wowtype" {
+					e.pattern = regexp.MustCompile(`^wowtype_[^/]+_ubuntu` + regexp.QuoteMeta(ubuntu) + `_` + runtime.GOARCH + `\.deb$`)
+				}
 				next, bundle, err = latest(ctx, e.repo, e.file, e.pattern)
 			}
 			if err != nil {

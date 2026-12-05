@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -13,8 +14,9 @@ func TestStartupAndUpdatePlans(t *testing.T) {
 	if m.Init() == nil || m.remaining != len(catalog) || !strings.Contains(m.View(), "检查中") {
 		t.Fatal("startup did not populate the loading list")
 	}
-	m.rows[0] = result{current: "1.0.0", next: "1.1.0", update: true}
-	m.rows[2] = result{current: "1.0.0", next: "1.1.0", update: true}
+	first, third := m.order[0], m.order[2]
+	m.rows[first] = result{current: "1.0.0", next: "1.1.0", update: true}
+	m.rows[third] = result{current: "1.0.0", next: "1.1.0", update: true}
 	m.prepare(true)
 	if len(m.pending) != 0 {
 		t.Fatal("batch should wait for the complete scan")
@@ -25,7 +27,7 @@ func TestStartupAndUpdatePlans(t *testing.T) {
 	}
 	m.remaining = 0
 	m.prepare(false)
-	if len(m.pending) != 1 || m.pending[0] != 0 {
+	if len(m.pending) != 1 || m.pending[0] != first {
 		t.Fatal("single update should target the cursor")
 	}
 	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
@@ -34,15 +36,15 @@ func TestStartupAndUpdatePlans(t *testing.T) {
 	}
 	m.remaining = 0
 	m.prepare(true)
-	if len(m.pending) != 2 || m.pending[0] != 0 || m.pending[1] != 2 {
+	if len(m.pending) != 2 || !slices.Contains(m.pending, first) || !slices.Contains(m.pending, third) {
 		t.Fatal("batch should include all available updates")
 	}
 }
 
 func TestUpdateClickTargets(t *testing.T) {
 	m := newModel(context.Background(), t.TempDir(), "26.04")
-	m.rows[0] = result{update: true}
-	m.rows[1] = result{update: true}
+	second := m.order[1]
+	m.rows[second] = result{update: true}
 	click := func(x, y int) {
 		m.Update(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 	}
@@ -52,7 +54,7 @@ func TestUpdateClickTargets(t *testing.T) {
 	}
 	name, version := m.columnWidths()
 	click(1+name+2*version, 5)
-	if len(m.pending) != 1 || m.pending[0] != 1 {
+	if len(m.pending) != 1 || m.pending[0] != second {
 		t.Fatal("the row update button should open a single-item plan")
 	}
 	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
@@ -61,11 +63,40 @@ func TestUpdateClickTargets(t *testing.T) {
 		t.Fatal("Enter should open item details")
 	}
 	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	m.rows[3] = result{update: true}
-	m.cursor = 3
+	packageRow := slices.IndexFunc(m.order, func(i int) bool { return catalog[i].pkg == "ai-quota" })
+	packageIndex := m.order[packageRow]
+	m.rows[packageIndex] = result{update: true}
+	m.cursor = packageRow
 	m.Update(tea.KeyMsg{Type: tea.KeySpace})
 	click(2, m.footerY())
-	if !m.authorizing || len(m.pending) != 1 || m.pending[0] != 3 {
+	if !m.authorizing || len(m.pending) != 1 || m.pending[0] != packageIndex {
 		t.Fatal("batch click should start the selected update")
+	}
+}
+
+func TestSoftwareOrderAndHalfPageKeys(t *testing.T) {
+	m := newModel(context.Background(), t.TempDir(), "26.04")
+	order := slices.Clone(m.order)
+	names := make([]string, len(order))
+	for row, index := range order {
+		names[row] = strings.ToLower(catalog[index].name)
+	}
+	if !slices.IsSorted(names) || softwareNameKey("z") >= softwareNameKey("0") || softwareNameKey("0") >= softwareNameKey("9") {
+		t.Fatalf("software order: %v", names)
+	}
+	m.remaining = 1
+	m.Update(checked{index: order[len(order)-1], result: result{update: true}})
+	if !slices.Equal(m.order, order) {
+		t.Fatal("a completed scan changed the software order")
+	}
+	half := m.visibleRows() / 2
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlD})
+	if m.cursor != half {
+		t.Fatalf("Ctrl+D moved to %d, want %d", m.cursor, half)
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlU})
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlU})
+	if m.cursor != 0 {
+		t.Fatalf("Ctrl+U moved to %d, want 0", m.cursor)
 	}
 }

@@ -26,21 +26,21 @@ type queueClosed struct{}
 type authorizationDone struct{ err error }
 
 type model struct {
-	ctx                             context.Context
-	home, ubuntu                    string
-	width, height, cursor, offset   int
-	remaining, frame                int
-	setup, help, busy, authorizing  bool
-	rows                            []result
-	queue                           map[int]string
-	logs                            []string
-	pending                         []int
-	details, itemDetails, navigated bool
-	order                           []int
-	selected                        map[int]bool
-	failures                        map[int]string
-	checks                          chan int
-	console                         *console
+	ctx                            context.Context
+	home, ubuntu                   string
+	width, height, cursor, offset  int
+	remaining, frame               int
+	setup, help, busy, authorizing bool
+	rows                           []result
+	queue                          map[int]string
+	logs                           []string
+	pending                        []int
+	details, itemDetails           bool
+	order                          []int
+	selected                       map[int]bool
+	failures                       map[int]string
+	checks                         chan int
+	console                        *console
 }
 
 func newModel(ctx context.Context, home, ubuntu string) *model {
@@ -48,8 +48,20 @@ func newModel(ctx context.Context, home, ubuntu string) *model {
 	for i := range order {
 		order[i] = i
 	}
+	sort.SliceStable(order, func(i, j int) bool {
+		return softwareNameKey(catalog[order[i]].name) < softwareNameKey(catalog[order[j]].name)
+	})
 	return &model{selected: map[int]bool{}, failures: map[int]string{}, order: order, ctx: ctx, home: home, ubuntu: ubuntu, width: 95, height: 25, rows: make([]result, len(catalog)), queue: map[int]string{}}
 }
+func softwareNameKey(name string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return 'z' + 1 + (r - '0')
+		}
+		return r
+	}, strings.ToLower(name))
+}
+
 func (m *model) Init() tea.Cmd { return m.scan() }
 
 func (m *model) scan() tea.Cmd {
@@ -74,7 +86,7 @@ func (m *model) checkNext() tea.Cmd {
 	select {
 	case i, ok := <-m.checks:
 		if ok {
-			return func() tea.Msg { return checked{i, check(m.ctx, catalog[i], m.home)} }
+			return func() tea.Msg { return checked{i, check(m.ctx, catalog[i], m.home, m.ubuntu)} }
 		}
 	default:
 	}
@@ -218,9 +230,6 @@ func (m *model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 					delete(m.selected, i)
 				}
 			}
-			if !m.navigated && len(m.queue) == 0 {
-				sort.SliceStable(m.order, func(i, j int) bool { return m.rows[m.order[i]].update && !m.rows[m.order[j]].update })
-			}
 			m.log("检查完成")
 		}
 		return m, m.checkNext()
@@ -336,7 +345,6 @@ func (m *model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 			if !m.setup && msg.X > 0 && msg.X < m.listWidth()-1 && msg.Y >= 4 && msg.Y < 4+m.visibleRows() {
 				row := m.offset + msg.Y - 4
 				if row < len(m.rows) {
-					m.navigated = true
 					m.cursor = row
 					nameWidth, versionWidth := m.columnWidths()
 					buttonStart := 1 + nameWidth + 2*versionWidth
@@ -348,11 +356,9 @@ func (m *model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if !m.setup && !m.help && !m.details && len(m.pending) == 0 {
 			if msg.Button == tea.MouseButtonWheelUp {
-				m.navigated = true
 				m.cursor--
 			}
 			if msg.Button == tea.MouseButtonWheelDown {
-				m.navigated = true
 				m.cursor++
 			}
 		}
@@ -423,7 +429,7 @@ func (m *model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 				i := m.order[m.cursor]
 				m.remaining = 1
 				m.rows[i] = result{}
-				return m, tea.Batch(ticker(), func() tea.Msg { return checked{i, check(m.ctx, catalog[i], m.home)} })
+				return m, tea.Batch(ticker(), func() tea.Msg { return checked{i, check(m.ctx, catalog[i], m.home, m.ubuntu)} })
 			}
 			if key == "enter" && !m.busy && m.remaining == 0 {
 				m.prepare(false)
@@ -433,10 +439,6 @@ func (m *model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 				}
 			}
 			return m, nil
-		}
-		switch key {
-		case "down", "j", "up", "k", "home", "end", "pgdown", "pgup":
-			m.navigated = true
 		}
 		switch key {
 		case "1", "left", "h":
@@ -455,6 +457,14 @@ func (m *model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 			m.cursor = 0
 		case "end":
 			m.cursor = len(m.rows) - 1
+		case "ctrl+d":
+			if !m.setup {
+				m.cursor += max(1, m.visibleRows()/2)
+			}
+		case "ctrl+u":
+			if !m.setup {
+				m.cursor -= max(1, m.visibleRows()/2)
+			}
 		case "pgdown":
 			m.cursor += m.visibleRows()
 		case "pgup":
@@ -473,7 +483,6 @@ func (m *model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 				m.prepare(false)
 			} else {
 				m.itemDetails = true
-				m.navigated = true
 			}
 		case "b":
 			if !m.setup {
@@ -620,7 +629,7 @@ func (m *model) View() string {
 		}
 		return header + "\n" + panel(m.width, catalog[i].name, append(lines, action))
 	case m.help:
-		return header + "\n" + panel(m.width, "快捷键", []string{"1 / 2 · 软件管理 / Ubuntu 初始化", "↑↓ / jk · 移动   Home / End · 首尾", "Enter · 详情   空格 · 勾选   b · 批量更新   t · 重试失败项", "r · 重查状态   R · 刷新 APT 索引", "Enter · 确认   Esc · 返回   q · 退出"})
+		return header + "\n" + panel(m.width, "快捷键", []string{"1 / 2 · 软件管理 / Ubuntu 初始化", "↑↓ / jk · 移动   Home / End · 首尾", "Ctrl+U / Ctrl+D · 向上 / 向下半页", "Enter · 详情   空格 · 勾选   b · 批量更新   t · 重试失败项", "r · 重查状态   R · 刷新 APT 索引", "Enter · 确认   Esc · 返回   q · 退出"})
 	case len(m.pending) > 0:
 		lines := []string{"[确认] [返回]  Enter / Esc"}
 		if m.setup {
