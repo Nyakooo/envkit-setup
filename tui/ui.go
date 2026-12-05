@@ -47,6 +47,7 @@ type model struct {
 	searchStart                    int
 	searchInput, searchQuery       string
 	searchMiss                     bool
+	pendingG                       bool
 }
 
 func newModel(ctx context.Context, home, ubuntu string) *model {
@@ -347,6 +348,7 @@ func (m *model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 			_ = pty.Setsize(m.console.tty, consoleSize(m.width, m.height))
 		}
 	case tea.MouseMsg:
+		m.pendingG = false
 		if m.searching {
 			return m, nil
 		}
@@ -421,6 +423,8 @@ func (m *model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 	case tea.KeyMsg:
+		pendingG := m.pendingG
+		m.pendingG = false
 		if m.console != nil {
 			if m.setup && msg.Type == tea.KeyF2 {
 				m.console.showLog = !m.console.showLog
@@ -531,8 +535,18 @@ func (m *model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		case "home":
 			m.cursor = 0
-		case "end":
-			m.cursor = len(m.rows) - 1
+		case "g", "gg":
+			if !m.setup {
+				if pendingG || key == "gg" {
+					m.cursor = 0
+				} else {
+					m.pendingG = true
+				}
+			}
+		case "end", "G":
+			if key == "end" || !m.setup {
+				m.cursor = len(m.rows) - 1
+			}
 		case "ctrl+d":
 			if !m.setup {
 				m.cursor += max(1, m.visibleRows()/2)
@@ -711,7 +725,7 @@ func (m *model) View() string {
 		}
 		return header + "\n" + panel(m.width, catalog[i].name, append(lines, action))
 	case m.help:
-		return header + "\n" + panel(m.width, "快捷键", []string{"1 / 2 · 软件管理 / Ubuntu 初始化", "↑↓ / jk · 移动   Home / End · 首尾", "Ctrl+U / Ctrl+D · 向上 / 向下半页", "/ · 搜索   n / N · 下一个 / 上一个匹配", "Enter · 详情   空格 · 勾选   b · 批量更新   t · 重试失败项", "r · 重查状态   R · 刷新 APT 索引", "Enter · 确认   Esc · 返回   q · 退出"})
+		return header + "\n" + panel(m.width, "快捷键", []string{"1 / 2 · 软件管理 / Ubuntu 初始化", "↑↓ / jk · 移动   gg / G 或 Home / End · 首尾", "Ctrl+U / Ctrl+D · 向上 / 向下半页", "/ · 搜索   n / N · 下一个 / 上一个匹配", "Enter · 详情   空格 · 勾选   b · 批量更新   t · 重试失败项", "r · 重查状态   R · 刷新 APT 索引", "Enter · 确认   Esc · 返回   q · 退出"})
 	case len(m.pending) > 0:
 		lines := []string{"[确认] [返回]  Enter / Esc"}
 		if m.setup {

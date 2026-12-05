@@ -156,3 +156,38 @@ func TestVimSoftwareSearch(t *testing.T) {
 		t.Fatal("no match should leave the selection in place and show feedback")
 	}
 }
+
+func TestVimFirstAndLastSoftware(t *testing.T) {
+	m := newModel(context.Background(), t.TempDir(), "26.04")
+	typeText := func(text string) { m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(text)}) }
+	last := len(m.order) - 1
+
+	typeText("G")
+	if m.cursor != last || m.cursor >= m.offset+m.visibleRows() {
+		t.Fatal("G should select and reveal the last row")
+	}
+	typeText("g")
+	if m.cursor != last {
+		t.Fatal("a single g should leave the cursor in place")
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyUp})
+	typeText("g")
+	if m.cursor != last-1 {
+		t.Fatal("another navigation key should cancel the pending g")
+	}
+	typeText("g")
+	if m.cursor != 0 || m.offset != 0 {
+		t.Fatal("consecutive g keys should return to the start")
+	}
+	typeText("G")
+	typeText("gg")
+	if m.cursor != 0 {
+		t.Fatal("gg delivered in one key event should also return to the start")
+	}
+	typeText("/")
+	typeText("gg")
+	typeText("G")
+	if !m.searching || m.searchInput != "ggG" {
+		t.Fatalf("search should receive g as text, got %q", m.searchInput)
+	}
+}
