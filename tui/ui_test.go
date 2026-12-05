@@ -100,3 +100,59 @@ func TestSoftwareOrderAndHalfPageKeys(t *testing.T) {
 		t.Fatalf("Ctrl+U moved to %d, want 0", m.cursor)
 	}
 }
+
+func TestVimSoftwareSearch(t *testing.T) {
+	m := newModel(context.Background(), t.TempDir(), "26.04")
+	key := func(kind tea.KeyType) { m.Update(tea.KeyMsg{Type: kind}) }
+	typeText := func(text string) { m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(text)}) }
+	name := func() string { return catalog[m.order[m.cursor]].name }
+
+	typeText("/")
+	typeText("DOCKER")
+	key(tea.KeySpace)
+	typeText("C")
+	if name() != "Docker CE" || !strings.Contains(m.View(), "/DOCKER C") {
+		t.Fatalf("incremental search selected %q or prompt missing", name())
+	}
+	key(tea.KeyEnter)
+	if m.searching || m.itemDetails {
+		t.Fatal("Enter should confirm search without opening details")
+	}
+	typeText("n")
+	if name() != "Docker CLI" {
+		t.Fatalf("next match: %q", name())
+	}
+	typeText("N")
+	if name() != "Docker CE" {
+		t.Fatalf("previous match: %q", name())
+	}
+	typeText("N")
+	if name() != "Docker Compose" {
+		t.Fatalf("previous match should wrap: %q", name())
+	}
+
+	typeText("/")
+	typeText("wowtype")
+	if name() != "WowType" || m.cursor >= m.offset+m.visibleRows() {
+		t.Fatalf("search should scroll to WowType, selected %q", name())
+	}
+	key(tea.KeyEsc)
+	if name() != "Docker Compose" || m.searching {
+		t.Fatalf("Escape should restore selection, selected %q", name())
+	}
+	typeText("n")
+	if name() != "Docker CE" {
+		t.Fatalf("cancel should preserve the previous search, selected %q", name())
+	}
+
+	typeText("/")
+	typeText("q不存在")
+	key(tea.KeyBackspace)
+	if m.searchInput != "q不存" {
+		t.Fatalf("Backspace should remove a full rune, got %q", m.searchInput)
+	}
+	key(tea.KeyEnter)
+	if name() != "Docker CE" || !strings.Contains(m.View(), "未找到软件") {
+		t.Fatal("no match should leave the selection in place and show feedback")
+	}
+}

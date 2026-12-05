@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	envkit "github.com/Nyakooo/envkit-setup"
 	tea "github.com/charmbracelet/bubbletea"
@@ -41,6 +43,10 @@ type model struct {
 	failures                       map[int]string
 	checks                         chan int
 	console                        *console
+	searching                      bool
+	searchStart                    int
+	searchInput, searchQuery       string
+	searchMiss                     bool
 }
 
 func newModel(ctx context.Context, home, ubuntu string) *model {
@@ -219,6 +225,54 @@ func (m *model) switchPage(setup bool) {
 	m.pending = nil
 }
 
+func (m *model) findSoftware(query string, from, direction int) bool {
+	query = strings.ToLower(strings.TrimSpace(query))
+	if query == "" {
+		return false
+	}
+	count := len(m.order)
+	for step := 1; step <= count; step++ {
+		row := (from + direction*step + count) % count
+		if strings.Contains(strings.ToLower(catalog[m.order[row]].name), query) {
+			m.cursor = row
+			return true
+		}
+	}
+	return false
+}
+
+func (m *model) searchKey(msg tea.KeyMsg) {
+	switch msg.Type {
+	case tea.KeyEsc, tea.KeyCtrlC:
+		m.searching = false
+		m.cursor = m.searchStart
+		return
+	case tea.KeyEnter:
+		m.searching = false
+		if query := strings.TrimSpace(m.searchInput); query != "" {
+			m.searchQuery = query
+		}
+		m.cursor = m.searchStart
+		m.searchMiss = m.searchQuery != "" && !m.findSoftware(m.searchQuery, m.searchStart, 1)
+		return
+	case tea.KeyBackspace:
+		_, size := utf8.DecodeLastRuneInString(m.searchInput)
+		m.searchInput = m.searchInput[:len(m.searchInput)-size]
+	case tea.KeySpace:
+		m.searchInput += " "
+	case tea.KeyRunes:
+		for _, r := range msg.Runes {
+			if unicode.IsPrint(r) {
+				m.searchInput += string(r)
+			}
+		}
+	default:
+		return
+	}
+	m.cursor = m.searchStart
+	m.findSoftware(m.searchInput, m.searchStart, 1)
+}
+
 func (m *model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := message.(type) {
 	case checked:
@@ -293,6 +347,9 @@ func (m *model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 			_ = pty.Setsize(m.console.tty, consoleSize(m.width, m.height))
 		}
 	case tea.MouseMsg:
+		if m.searching {
+			return m, nil
+		}
 		if m.console != nil {
 			if msg.Button == tea.MouseButtonWheelUp {
 				m.console.scrollBy(3)
@@ -386,6 +443,11 @@ func (m *model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 			m.console.key(msg, m.height)
 			return m, nil
 		}
+		if m.searching {
+			m.searchKey(msg)
+			break
+		}
+		m.searchMiss = false
 		key := msg.String()
 		switch key {
 		case "ctrl+c", "q":
@@ -445,6 +507,20 @@ func (m *model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 			m.switchPage(false)
 		case "2", "right", "l":
 			m.switchPage(true)
+		case "/":
+			if !m.setup {
+				m.searching = true
+				m.searchStart = m.cursor
+				m.searchInput = ""
+			}
+		case "n", "N":
+			if !m.setup && m.searchQuery != "" {
+				direction := 1
+				if key == "N" {
+					direction = -1
+				}
+				m.searchMiss = !m.findSoftware(m.searchQuery, m.cursor, direction)
+			}
 		case "down", "j":
 			if !m.setup {
 				m.cursor++
@@ -523,6 +599,7 @@ func (m *model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 var ocean = lipgloss.NewStyle().Foreground(lipgloss.Color("#83D8ED"))
 var muted = lipgloss.NewStyle().Foreground(lipgloss.Color("#9BADC6"))
 var selectedRow = lipgloss.NewStyle().Background(lipgloss.Color("#203956")).Foreground(lipgloss.Color("#D7E3F4"))
+var availableUpdate = lipgloss.NewStyle().Foreground(lipgloss.Color("#FFD166")).Bold(true)
 
 func (m *model) visibleRows() int { return max(1, m.height-6) }
 func (m *model) footerY() int {
@@ -597,12 +674,17 @@ func (m *model) View() string {
 	if len(m.selected) > 0 {
 		label = fmt.Sprintf("b 更新所选 %d", len(m.selected))
 	}
-	footer := column(label, 15) + column("r 重查", 10) + column("? 帮助", 8) + "F2 日志  空格 勾选  Enter 详情"
+	footer := column(label, 15) + column("r 重查", 10) + column("? 帮助", 8) + "/ 搜索  F2 日志  空格 勾选  Enter 详情"
 	if m.remaining > 0 || m.busy {
-		footer = "↑↓ 浏览    Enter 详情    F2 日志"
+		footer = "↑↓ 浏览    / 搜索    Enter 详情    F2 日志"
 	}
 	if len(m.failures) > 0 && !m.busy && m.remaining == 0 {
-		footer = column(label, 15) + column("r 重查", 10) + column("? 帮助", 8) + "t 重试失败项  F2 日志"
+		footer = column(label, 15) + column("r 重查", 10) + column("? 帮助", 8) + "/ 搜索  t 重试失败项  F2 日志"
+	}
+	if m.searching {
+		footer = "/" + ansi.TruncateLeft(m.searchInput, max(0, ansi.StringWidth(m.searchInput)-m.width+3), "…") + "▏"
+	} else if m.searchMiss {
+		footer = "未找到软件：" + m.searchQuery + "  / 重新搜索"
 	}
 	footer = muted.Render(ansi.Truncate(footer, m.width, "…"))
 	switch {
@@ -629,7 +711,7 @@ func (m *model) View() string {
 		}
 		return header + "\n" + panel(m.width, catalog[i].name, append(lines, action))
 	case m.help:
-		return header + "\n" + panel(m.width, "快捷键", []string{"1 / 2 · 软件管理 / Ubuntu 初始化", "↑↓ / jk · 移动   Home / End · 首尾", "Ctrl+U / Ctrl+D · 向上 / 向下半页", "Enter · 详情   空格 · 勾选   b · 批量更新   t · 重试失败项", "r · 重查状态   R · 刷新 APT 索引", "Enter · 确认   Esc · 返回   q · 退出"})
+		return header + "\n" + panel(m.width, "快捷键", []string{"1 / 2 · 软件管理 / Ubuntu 初始化", "↑↓ / jk · 移动   Home / End · 首尾", "Ctrl+U / Ctrl+D · 向上 / 向下半页", "/ · 搜索   n / N · 下一个 / 上一个匹配", "Enter · 详情   空格 · 勾选   b · 批量更新   t · 重试失败项", "r · 重查状态   R · 刷新 APT 索引", "Enter · 确认   Esc · 返回   q · 退出"})
 	case len(m.pending) > 0:
 		lines := []string{"[确认] [返回]  Enter / Esc"}
 		if m.setup {
@@ -708,15 +790,24 @@ func (m *model) View() string {
 			}
 			versionCells = column(v, 2*versionWidth)
 		}
-		line := column(name, nameWidth) + versionCells + ansi.Truncate(state, max(1, listWidth-2-nameWidth-versionWidth*2), "…")
+		nameCell := column(name, nameWidth)
+		stateCell := ansi.Truncate(state, max(1, listWidth-2-nameWidth-versionWidth*2), "…")
+		if row.update && !m.busy && m.queue[i] != "失败" {
+			highlight := availableUpdate
+			if pos == m.cursor {
+				highlight = highlight.Inherit(selectedRow)
+				versionCells = selectedRow.Render(versionCells)
+			}
+			nameCell = highlight.Render(nameCell)
+			stateCell = highlight.Render(stateCell)
+		}
+		line := nameCell + versionCells + stateCell
 		if pos == m.cursor {
 			line = selectedRow.Width(listWidth - 2).Render(line)
 		} else if m.queue[i] == "失败" {
 			line = lipgloss.NewStyle().Foreground(lipgloss.Color("203")).Render(line)
 		} else if row.status == "已是最新" {
 			line = muted.Render(line)
-		} else if row.update {
-			line = ocean.Render(line)
 		}
 		lines = append(lines, line)
 	}
