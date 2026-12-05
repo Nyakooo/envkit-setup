@@ -73,6 +73,7 @@ FlClash 默认选中，使用规则模式并关闭 TUN；Termihomo 按界面提�
 | [Ticktop](https://github.com/Nyakooo/ticktop) | 终端行情看板，安装到 `~/.local/bin/ticktop` | 代理工具之后默认安装，支持 `amd64`、`arm64` |
 | 终端工具 | `zsh`、`vim`、`htop`、`fzf`、`ranger`、`net-tools`、`tmux` | 自动检查安装 |
 | [Termune](https://github.com/Nyakooo/termune) | 飞牛 NAS 终端音乐播放器，安装到 `~/.local/bin/termune` | 第二阶段自动检查安装，支持 `amd64`、`arm64` |
+| [Music DL CLI](https://github.com/guohuiyuan/go-music-dl) | 音乐搜索和下载，运行 `music-dl`，默认保存到 `~/Music` | EnvKit 软件列表和 Ubuntu 初始化第二阶段均可安装，支持 `amd64`、`arm64` |
 | Zsh 配置 | Oh My Zsh、funky 主题、git 插件、zsh-autosuggestions、zsh-syntax-highlighting | 自动配置，设为默认 Shell |
 | Vim 配置 | 语法高亮、行号、搜索、移动与保存快捷键 | 自动配置 |
 | Git 身份 | 全局 `user.name`、`user.email` | 已配置则直接跳过，仅缺失项必填；邮箱只输入一次，使用 GitHub 已绑定邮箱或 noreply 邮箱 |
@@ -84,7 +85,7 @@ FlClash 默认选中，使用规则模式并关闭 TUN；Termihomo 按界面提�
 | Docker | Docker CE、CLI、containerd、Compose、Buildx | 自动安装并启用服务；替换冲突包前询问 |
 | Docker 镜像加速 | 毫秒镜像、DaoCloud、DockerProxy、1Panel、轩辕节点 | 匿名测速，选取通过校验的最快至多三个入口 |
 
-Ticktop 和 Termune 从 GitHub Release 下载并校验 SHA-256，重跑时检查版本，有更新先询问。
+Ticktop、Termune 和 Music DL CLI 从 GitHub Release 获取最新正式版并校验 SHA-256，重跑时检查版本，有更新先询问。
 
 Git 身份按全局配置逐项检查，已有值不询问、不覆盖。缺失时先补齐身份，再检查 SSH 密钥；邮箱只输入一次。生成密钥后，需自行将公钥添加到 GitHub，私钥保留在本机。
 

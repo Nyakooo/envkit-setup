@@ -31,6 +31,7 @@ var catalog = []entry{
 	{name: "AIQuota", pkg: "ai-quota", repo: "Nyakooo/ai-quota", pattern: regexp.MustCompile(`^ai-quota_[^/]+_` + runtime.GOARCH + `\.deb$`)},
 	{name: "TRAE CN", pkg: "trae-cn"},
 	{name: "LocalSend", pkg: "localsend", repo: "localsend/localsend", pattern: regexp.MustCompile(map[string]string{"amd64": `linux-x86-64\.deb$`, "arm64": `linux-(aarch64|arm-?64)\.deb$`}[runtime.GOARCH])},
+	{name: "Music DL CLI", repo: "guohuiyuan/go-music-dl", file: "go-music-dl_linux_" + runtime.GOARCH + ".tar.gz", binary: "music-dl", member: "music-dl", versionArg: "--version"},
 	{name: "Vicinae", pkg: "vicinae"},
 	{name: "Docker CE", pkg: "docker-ce"},
 	{name: "Docker CLI", pkg: "docker-ce-cli"},
@@ -116,8 +117,16 @@ func check(ctx context.Context, e entry, home string) result {
 	}
 	current := ""
 	binary := filepath.Join(home, ".local", "bin", e.binary)
-	if _, err := os.Stat(binary); os.IsNotExist(err) {
-		binary, _ = exec.LookPath(e.binary)
+	if e.binary == "music-dl" {
+		if _, err := os.Stat(filepath.Join(filepath.Dir(binary), ".music-dl")); os.IsNotExist(err) {
+			binary = ""
+		}
+	}
+	if _, err := os.Stat(binary); binary != "" && os.IsNotExist(err) {
+		binary = ""
+		if e.binary != "music-dl" {
+			binary, _ = exec.LookPath(e.binary)
+		}
 	}
 	if binary != "" {
 		output, err := exec.CommandContext(ctx, binary, e.versionArg).CombinedOutput()
@@ -157,7 +166,11 @@ func releaseInstall(ctx context.Context, e entry, state result, home string, pro
 		return err
 	}
 	target := filepath.Join(home, ".local", "bin", e.binary)
-	staged, err := stageBinary(payload, e.member, target)
+	binary := target
+	if e.binary == "music-dl" {
+		binary = filepath.Join(filepath.Dir(target), ".music-dl")
+	}
+	staged, err := stageBinary(payload, e.member, binary)
 	if err != nil {
 		return err
 	}
@@ -166,8 +179,33 @@ func releaseInstall(ctx context.Context, e entry, state result, home string, pro
 	if err != nil || numericVersion.FindString(string(output)) != state.next {
 		return fmt.Errorf("二进制版本校验失败")
 	}
-	return os.Rename(staged, target)
+	if e.binary != "music-dl" {
+		return os.Rename(staged, target)
+	}
+	if err := os.MkdirAll(filepath.Join(home, "Music"), 0755); err != nil {
+		return err
+	}
+	launcher := filepath.Join(dir, "launcher")
+	if err := os.WriteFile(launcher, []byte(musicDLLauncher), 0600); err != nil {
+		return err
+	}
+	stagedLauncher, err := stageBinary(launcher, "", target)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(stagedLauncher)
+	if err := os.Rename(staged, binary); err != nil {
+		return err
+	}
+	return os.Rename(stagedLauncher, target)
 }
+
+const musicDLLauncher = `#!/bin/sh
+case "${1-}" in
+  ''|-*) exec "$HOME/.local/bin/.music-dl" --outdir "$HOME/Music" "$@" ;;
+  *) exec "$HOME/.local/bin/.music-dl" "$@" ;;
+esac
+`
 
 const chatGPTRepository = "https://persistent.oaistatic.com/codex-app-prod/linux/deb"
 

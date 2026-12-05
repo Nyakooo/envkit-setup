@@ -2,7 +2,7 @@
 # Interactive Ubuntu desktop setup. Run with POSIX sh.
 set -eu
 
-INSTALLER_VERSION=0.8.2
+INSTALLER_VERSION=0.8.3
 STATE="$HOME/.local/state/ubuntu-init"
 TMP=""
 PLAN_ONLY=0
@@ -763,15 +763,37 @@ termune_install() {
   github_tui_install termune Termune --version termihomo_configure_path
 }
 
+music_dl_install() {
+  github_tui_install music-dl 'Music DL CLI' --version music_dl_configure
+}
+
+music_dl_configure() {
+  mkdir -p "$HOME/Music" || return 1
+  cat > "$TMP/music-dl-launcher" <<'EOF' || return 1
+#!/bin/sh
+case "${1-}" in
+  ''|-*) exec "$HOME/.local/bin/.music-dl" --outdir "$HOME/Music" "$@" ;;
+  *) exec "$HOME/.local/bin/.music-dl" "$@" ;;
+esac
+EOF
+  install -m 0755 "$TMP/music-dl-launcher" "$HOME/.local/bin/music-dl"
+}
+
 github_tui_install() (
   tool=$1; label=$2; version_arg=$3; finish=$4
+  repo=Nyakooo/$tool
+  target="$HOME/.local/bin/$tool"
+  if [ "$tool" = music-dl ]; then
+    repo=guohuiyuan/go-music-dl
+    target="$HOME/.local/bin/.music-dl"
+  fi
   say "查询 $label 最新正式版"
-  download https://api.github.com/repos/Nyakooo/$tool/releases/latest "$TMP/$tool-release.json" || return 1
-  python3 - "$TMP/$tool-release.json" "$ARCH" "$tool" "$label" > "$TMP/$tool-asset" <<'PYASSET'
+  download "https://api.github.com/repos/$repo/releases/latest" "$TMP/$tool-release.json" || return 1
+  python3 - "$TMP/$tool-release.json" "$ARCH" "$tool" "$label" "$repo" > "$TMP/$tool-asset" <<'PYASSET'
 import json, re, sys
 release = json.load(open(sys.argv[1]))
 tag = release.get('tag_name', '')
-tool, label = sys.argv[3:5]
+tool, label, repo = sys.argv[3:6]
 if not re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+', tag):
     raise SystemExit(label + ' 正式版版本号无效')
 arch = {'amd64': 'x86_64', 'arm64': 'aarch64'}[sys.argv[2]]
@@ -779,12 +801,13 @@ name = {
     'termihomo': 'termihomo-linux-' + sys.argv[2] + '.tar.gz',
     'ticktop': 'ticktop-' + arch + '-unknown-linux-musl.tar.gz',
     'termune': 'termune-' + arch + '-unknown-linux-gnu',
+    'music-dl': 'go-music-dl_linux_' + sys.argv[2] + '.tar.gz',
 }[tool]
 asset = next((a for a in release.get('assets', []) if a['name'] == name), None)
 if asset is None:
     raise SystemExit(label + ' 缺少当前架构的 Linux 安装包')
 url, digest = asset['browser_download_url'], asset.get('digest') or ''
-expected_url = 'https://github.com/Nyakooo/' + tool + '/releases/download/' + tag + '/' + name
+expected_url = 'https://github.com/' + repo + '/releases/download/' + tag + '/' + name
 if url != expected_url or not re.fullmatch(r'sha256:[0-9a-f]{64}', digest):
     raise SystemExit(label + ' 发布缺少可信下载地址或 SHA-256')
 print(tag[1:])
@@ -793,9 +816,9 @@ print(digest[7:])
 PYASSET
   [ "$?" -eq 0 ] || return 1
   latest=$(sed -n '1p' "$TMP/$tool-asset")
-  binary="$HOME/.local/bin/$tool"
+  binary="$target"
   current=''
-  if [ ! -x "$binary" ] && command -v "$tool" >/dev/null 2>&1; then binary=$(command -v "$tool"); fi
+  if [ "$tool" != music-dl ] && [ ! -x "$binary" ] && command -v "$tool" >/dev/null 2>&1; then binary=$(command -v "$tool"); fi
   if [ -x "$binary" ]; then
     current=$(program_version "$binary" "$version_arg")
     [ -n "$current" ] || { warn "无法读取已有 $label 版本，保留现有安装。"; return 1; }
@@ -826,7 +849,7 @@ PYEXTRACT
   actual=$(program_version "$TMP/$tool" "$version_arg")
   [ "$actual" = "$latest" ] || { warn "$label 安装包版本不匹配。"; return 1; }
   mkdir -p "$HOME/.local/bin" || return 1
-  install -m 0755 "$TMP/$tool" "$HOME/.local/bin/$tool" || return 1
+  install -m 0755 "$TMP/$tool" "$target" || return 1
   "$finish" || return 1
   printf '%s %s 已安装。\n' "$label" "$latest"
 )
@@ -2905,6 +2928,7 @@ initialization_steps() {
   run_step '终端环境清理和加载' cleanup_legacy_proxy_env || die '旧代理配置清理或 .zshrc 加载失败。'
   optional '终端和截图工具' terminal_tools_setup
   optional Termune termune_install
+  optional 'Music DL CLI' music_dl_install
   optional 'Git 配置与 SSH 密钥' git_ssh_key_setup
   optional 'Vim 配置' vim_setup
   optional 'Oh My Zsh' zsh_setup
