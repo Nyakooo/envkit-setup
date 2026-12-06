@@ -160,7 +160,7 @@ func preparePackage(ctx context.Context, task taskPlan, parent string, downloads
 				if fields["Package"] != task.item.pkg || (fields["Architecture"] != runtime.GOARCH && fields["Architecture"] != "all") {
 					err = fmt.Errorf("发布包的软件包名称或架构不匹配")
 				} else if (task.state.current != "" && !compare(ctx, task.state.current, fields["Version"])) ||
-					((task.item.pkg == "chatgpt" || task.item.pkg == "wechat") && task.state.next != fields["Version"]) {
+					((task.item.pkg == "chatgpt" || task.item.pkg == "wechat" || task.item.pkg == "dbx") && task.state.next != fields["Version"]) {
 					err = fmt.Errorf("发布包版本不匹配")
 				}
 			}

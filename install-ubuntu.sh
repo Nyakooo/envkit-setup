@@ -2,7 +2,7 @@
 # Interactive Ubuntu desktop setup. Run with POSIX sh.
 set -eu
 
-INSTALLER_VERSION=0.8.10
+INSTALLER_VERSION=0.8.11
 STATE="$HOME/.local/state/ubuntu-init"
 TMP=""
 PLAN_ONLY=0
@@ -1341,6 +1341,26 @@ PYAIQUOTA
   url=$(sed -n '1p' "$TMP/ai-quota-asset")
   digest=$(sed -n '2p' "$TMP/ai-quota-asset")
   remote_deb_install AIQuota ai-quota "$url" "$TMP/ai-quota.deb" "$digest"
+)
+
+dbx() (
+  download https://api.github.com/repos/t8y2/dbx/releases/latest "$TMP/dbx-release.json" || return 1
+  python3 - "$TMP/dbx-release.json" "$ARCH" > "$TMP/dbx-asset" <<'PYDBX'
+import json, re, sys
+from pathlib import Path
+release = json.loads(Path(sys.argv[1]).read_text())
+tag, arch = release.get('tag_name', ''), sys.argv[2]
+if release.get('draft') or release.get('prerelease') or not re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+', tag):
+    raise SystemExit('DBX 正式版版本号无效')
+name = f'DBX_{tag[1:]}_{arch}.deb'
+asset = next((a for a in release.get('assets', []) if a.get('name') == name), None)
+if not asset or asset.get('browser_download_url') != f'https://github.com/t8y2/dbx/releases/download/{tag}/{name}' or not re.fullmatch(r'sha256:[0-9a-f]{64}', asset.get('digest') or ''):
+    raise SystemExit('DBX 缺少当前架构的正式版安装包或 SHA-256')
+print(asset['browser_download_url'])
+print(asset['digest'][7:])
+PYDBX
+  [ "$?" -eq 0 ] || return 1
+  remote_deb_install DBX dbx "$(sed -n '1p' "$TMP/dbx-asset")" "$TMP/dbx.deb" "$(sed -n '2p' "$TMP/dbx-asset")"
 )
 
 chrome() {
@@ -2947,6 +2967,7 @@ initialization_steps() {
   optional 'Flameshot 截图' screenshot_setup
   optional Chrome chrome
   optional 微信 wechat
+  optional DBX dbx
   optional 'Node.js 环境' nvm_node
   optional 'ChatGPT 桌面客户端' chatgpt_desktop
   optional 'Antigravity App' antigravity_app

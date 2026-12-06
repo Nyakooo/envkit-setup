@@ -29,6 +29,7 @@ var catalog = []entry{
 	{name: "Chrome", pkg: "google-chrome-stable", amd64Only: true},
 	{name: "ChatGPT", pkg: "chatgpt"},
 	{name: "WeChat", pkg: "wechat"},
+	{name: "DBX", pkg: "dbx", repo: "t8y2/dbx", pattern: regexp.MustCompile(`^DBX_[0-9]+\.[0-9]+\.[0-9]+_` + runtime.GOARCH + `\.deb$`)},
 	{name: "Antigravity", pkg: "antigravity"},
 	{name: "AIQuota", pkg: "ai-quota", repo: "Nyakooo/ai-quota", pattern: regexp.MustCompile(`^ai-quota_[^/]+_` + runtime.GOARCH + `\.deb$`)},
 	{name: "TRAE CN", pkg: "trae-cn"},
@@ -105,6 +106,13 @@ func check(ctx context.Context, e entry, home, ubuntu string) result {
 					e.pattern = regexp.MustCompile(`^wowtype_[^/]+_ubuntu` + regexp.QuoteMeta(ubuntu) + `_` + runtime.GOARCH + `\.deb$`)
 				}
 				next, bundle, err = latest(ctx, e.repo, e.file, e.pattern)
+				if err == nil && e.pkg == "dbx" {
+					if bundle.Name != "DBX_"+next+"_"+runtime.GOARCH+".deb" {
+						err = fmt.Errorf("DBX 正式版安装包版本不匹配")
+					} else {
+						next, _, err = remoteDebLatest(ctx, bundle.URL, "dbx", "DBX")
+					}
+				}
 			}
 			if err != nil {
 				return result{current: current, status: err.Error()}
@@ -230,6 +238,10 @@ esac
 const chatGPTRepository = "https://persistent.oaistatic.com/codex-app-prod/linux/deb"
 
 func wechatLatest(ctx context.Context, url string) (string, asset, error) {
+	return remoteDebLatest(ctx, url, "wechat", "微信")
+}
+
+func remoteDebLatest(ctx context.Context, url, pkg, label string) (string, asset, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return "", asset{}, err
@@ -241,7 +253,7 @@ func wechatLatest(ctx context.Context, url string) (string, asset, error) {
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusPartialContent {
-		return "", asset{}, fmt.Errorf("微信包头查询失败：%s", response.Status)
+		return "", asset{}, fmt.Errorf("%s 包头查询失败：%s", label, response.Status)
 	}
 	file, err := os.CreateTemp("", "envkit-wechat-header-*")
 	if err != nil {
@@ -258,7 +270,7 @@ func wechatLatest(ctx context.Context, url string) (string, asset, error) {
 	}
 	output, err := exec.CommandContext(ctx, "dpkg-deb", "-f", file.Name(), "Package", "Version", "Architecture").Output()
 	if err != nil {
-		return "", asset{}, fmt.Errorf("微信包头无效：%w", err)
+		return "", asset{}, fmt.Errorf("%s 包头无效：%w", label, err)
 	}
 	fields := map[string]string{}
 	for _, line := range strings.Split(string(output), "\n") {
@@ -267,8 +279,8 @@ func wechatLatest(ctx context.Context, url string) (string, asset, error) {
 		}
 	}
 	version := fields["Version"]
-	if fields["Package"] != "wechat" || fields["Architecture"] != runtime.GOARCH || exec.CommandContext(ctx, "dpkg", "--validate-version", version).Run() != nil {
-		return "", asset{}, fmt.Errorf("微信包头信息不匹配")
+	if fields["Package"] != pkg || fields["Architecture"] != runtime.GOARCH || exec.CommandContext(ctx, "dpkg", "--validate-version", version).Run() != nil {
+		return "", asset{}, fmt.Errorf("%s 包头信息不匹配", label)
 	}
 	return version, asset{URL: url}, nil
 }
