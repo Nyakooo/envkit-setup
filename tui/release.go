@@ -73,6 +73,10 @@ func get(ctx context.Context, url string) (*http.Response, error) {
 }
 
 func download(ctx context.Context, item asset, dest string, progress func(int64, int64)) error {
+	return downloadPackage(ctx, item, dest, progress, false)
+}
+
+func downloadPackage(ctx context.Context, item asset, dest string, progress func(int64, int64), allowMissingDigest bool) error {
 	response, err := get(ctx, item.URL)
 	if err != nil {
 		return err
@@ -108,7 +112,7 @@ func download(ctx context.Context, item asset, dest string, progress func(int64,
 		}
 	}
 	progress(count, response.ContentLength)
-	if "sha256:"+hex.EncodeToString(hash.Sum(nil)) != item.Digest {
+	if !(allowMissingDigest && item.Digest == "") && "sha256:"+hex.EncodeToString(hash.Sum(nil)) != item.Digest {
 		return fmt.Errorf("SHA-256 校验失败")
 	}
 	return file.Close()

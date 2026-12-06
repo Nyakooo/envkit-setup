@@ -142,11 +142,11 @@ func preparePackage(ctx context.Context, task taskPlan, parent string, downloads
 	emit("下载中", "")
 	if task.state.asset.URL != "" {
 		payload := filepath.Join(dir, "release.deb")
-		err = download(ctx, task.state.asset, payload, func(done, total int64) {
+		err = downloadPackage(ctx, task.state.asset, payload, func(done, total int64) {
 			if total > 0 {
 				emit(fmt.Sprintf("下载 %d%%", min(100, done*100/total)), "")
 			}
-		})
+		}, task.item.pkg == "wechat")
 		if err == nil {
 			var out []byte
 			out, err = exec.CommandContext(ctx, "dpkg-deb", "-f", payload, "Package", "Version", "Architecture").Output()
