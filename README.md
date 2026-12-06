@@ -94,6 +94,7 @@ Git 身份按全局配置逐项检查，已有值不询问、不覆盖。缺失�
 | 项目 | 用途 | 执行方式 |
 | --- | --- | --- |
 | Google Chrome Stable | 浏览器 | 自动检查安装，仅 `amd64` |
+| [微信](https://linux.weixin.qq.com/) | 即时通讯 | Ubuntu 初始化自动检查安装，软件管理中也可安装和更新；支持 `amd64`、`arm64` |
 | ChatGPT | 桌面客户端 | 自动检查安装 |
 | [Antigravity App](https://antigravity.google/download/) | Google 桌面客户端 | 在 ChatGPT 之后检查版本，确认后安装或更新，支持 `amd64`、`arm64` |
 | [AIQuota](https://github.com/Nyakooo/ai-quota) | GNOME 顶栏额度监控，支持 ChatGPT/Codex 和 Antigravity | 在 Antigravity App 后检查版本，确认后安装或更新并校验 SHA-256，支持 GNOME Shell 50 和 `amd64`、`arm64`；安装后从应用列表打开 AIQuota，如扩展尚未被识别，先注销再登录 |

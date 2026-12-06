@@ -2,7 +2,7 @@
 # Interactive Ubuntu desktop setup. Run with POSIX sh.
 set -eu
 
-INSTALLER_VERSION=0.8.7
+INSTALLER_VERSION=0.8.8
 STATE="$HOME/.local/state/ubuntu-init"
 TMP=""
 PLAN_ONLY=0
@@ -1346,6 +1346,15 @@ PYAIQUOTA
 chrome() {
   [ "$ARCH" = amd64 ] || { warn 'Chrome .deb 自动安装仅适用于 amd64。'; return 1; }
   remote_deb_install Chrome google-chrome-stable https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb "$TMP/chrome.deb"
+}
+
+wechat() {
+  case "$ARCH" in
+    amd64) wechat_arch=x86_64 ;;
+    arm64) wechat_arch=arm64 ;;
+    *) warn '微信仅支持 amd64、arm64。'; return 1 ;;
+  esac
+  remote_deb_install 微信 wechat "https://dldir1v6.qq.com/weixin/Universal/Linux/WeChatLinux_${wechat_arch}.deb" "$TMP/wechat.deb"
 }
 
 localsend() {
@@ -2937,6 +2946,7 @@ initialization_steps() {
   optional 'Caps/Esc 互换（keyd）' keyboard_setup
   optional 'Flameshot 截图' screenshot_setup
   optional Chrome chrome
+  optional 微信 wechat
   optional 'Node.js 环境' nvm_node
   optional 'ChatGPT 桌面客户端' chatgpt_desktop
   optional 'Antigravity App' antigravity_app

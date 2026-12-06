@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path"
@@ -27,6 +28,7 @@ var catalog = []entry{
 	{name: "Termihomo", repo: "Nyakooo/termihomo", file: "termihomo-linux-" + runtime.GOARCH + ".tar.gz", binary: "termihomo", member: "termihomo", versionArg: "version"},
 	{name: "Chrome", pkg: "google-chrome-stable", amd64Only: true},
 	{name: "ChatGPT", pkg: "chatgpt"},
+	{name: "WeChat", pkg: "wechat"},
 	{name: "Antigravity", pkg: "antigravity"},
 	{name: "AIQuota", pkg: "ai-quota", repo: "Nyakooo/ai-quota", pattern: regexp.MustCompile(`^ai-quota_[^/]+_` + runtime.GOARCH + `\.deb$`)},
 	{name: "TRAE CN", pkg: "trae-cn"},
@@ -86,11 +88,17 @@ func check(ctx context.Context, e entry, home, ubuntu string) result {
 		if status != "installed" {
 			current = ""
 		}
-		if e.repo != "" || e.pkg == "chatgpt" {
+		if e.repo != "" || e.pkg == "chatgpt" || e.pkg == "wechat" {
 			var next string
 			var bundle asset
 			var err error
-			if e.pkg == "chatgpt" {
+			if e.pkg == "wechat" {
+				arch := map[string]string{"amd64": "x86_64", "arm64": "arm64"}[runtime.GOARCH]
+				if arch == "" {
+					return result{current: current, status: "架构不支持"}
+				}
+				next, bundle, err = wechatLatest(ctx, "https://dldir1v6.qq.com/weixin/Universal/Linux/WeChatLinux_"+arch+".deb")
+			} else if e.pkg == "chatgpt" {
 				next, bundle, err = chatGPTLatest(ctx)
 			} else {
 				if e.pkg == "wowtype" {
@@ -220,6 +228,50 @@ esac
 `
 
 const chatGPTRepository = "https://persistent.oaistatic.com/codex-app-prod/linux/deb"
+
+func wechatLatest(ctx context.Context, url string) (string, asset, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return "", asset{}, err
+	}
+	request.Header.Set("Range", "bytes=0-1048575")
+	response, err := client.Do(request)
+	if err != nil {
+		return "", asset{}, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusPartialContent {
+		return "", asset{}, fmt.Errorf("微信包头查询失败：%s", response.Status)
+	}
+	file, err := os.CreateTemp("", "envkit-wechat-header-*")
+	if err != nil {
+		return "", asset{}, err
+	}
+	defer os.Remove(file.Name())
+	_, err = io.Copy(file, io.LimitReader(response.Body, 1<<20))
+	closeErr := file.Close()
+	if err != nil {
+		return "", asset{}, err
+	}
+	if closeErr != nil {
+		return "", asset{}, closeErr
+	}
+	output, err := exec.CommandContext(ctx, "dpkg-deb", "-f", file.Name(), "Package", "Version", "Architecture").Output()
+	if err != nil {
+		return "", asset{}, fmt.Errorf("微信包头无效：%w", err)
+	}
+	fields := map[string]string{}
+	for _, line := range strings.Split(string(output), "\n") {
+		if key, value, ok := strings.Cut(line, ": "); ok {
+			fields[key] = value
+		}
+	}
+	version := fields["Version"]
+	if fields["Package"] != "wechat" || fields["Architecture"] != runtime.GOARCH || exec.CommandContext(ctx, "dpkg", "--validate-version", version).Run() != nil {
+		return "", asset{}, fmt.Errorf("微信包头信息不匹配")
+	}
+	return version, asset{URL: url}, nil
+}
 
 var packagePath = regexp.MustCompile(`^pool/main/c/chatgpt/[A-Za-z0-9_./+~-]+\.deb$`)
 
