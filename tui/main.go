@@ -75,7 +75,7 @@ func run() error {
 
 func selfUpdate(ctx context.Context) error {
 	fmt.Println("检查 EnvKit 最新正式 Release")
-	next, bundle, err := latest(ctx, "Nyakooo/envkit-setup", "envkit-linux-"+runtime.GOARCH, nil)
+	next, bundle, err := latest(context.WithValue(ctx, forceReleaseRefresh{}, true), "Nyakooo/envkit-setup", "envkit-linux-"+runtime.GOARCH, nil)
 	if err != nil {
 		return err
 	}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/tar"
+	"bytes"
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
@@ -23,36 +24,128 @@ var digestPattern = regexp.MustCompile(`^sha256:[a-f0-9]{64}$`)
 var client = &http.Client{Timeout: 30 * time.Minute}
 
 type asset struct {
-	Name   string `json:"name"`
-	URL    string `json:"browser_download_url"`
-	Digest string `json:"digest"`
+	Name     string    `json:"name"`
+	URL      string    `json:"browser_download_url"`
+	Digest   string    `json:"digest"`
+	CachedAt time.Time `json:"-"`
+}
+
+type forceReleaseRefresh struct{}
+
+func validReleaseData(data []byte) bool {
+	var value struct {
+		Tag    string          `json:"tag_name"`
+		Assets json.RawMessage `json:"assets"`
+	}
+	return len(data) <= 4<<20 && json.Unmarshal(data, &value) == nil && value.Tag != "" && len(value.Assets) > 0 && value.Assets[0] == '['
+}
+
+func releaseCachePath(url string) string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(url))
+	return filepath.Join(home, ".cache", "envkit", "github-releases", hex.EncodeToString(sum[:])+".json")
+}
+
+func releaseData(ctx context.Context, url string) ([]byte, time.Time, bool, error) {
+	cache := releaseCachePath(url)
+	var data []byte
+	var saved time.Time
+	if f, err := os.Open(cache); err == nil {
+		info, statErr := f.Stat()
+		data, err = io.ReadAll(io.LimitReader(f, (4<<20)+1))
+		f.Close()
+		if err == nil && statErr == nil && validReleaseData(data) {
+			saved = info.ModTime()
+		}
+	}
+	valid := !saved.IsZero()
+	force, _ := ctx.Value(forceReleaseRefresh{}).(bool)
+	if valid && !force && time.Since(saved) >= 0 && time.Since(saved) < 30*time.Minute {
+		return data, saved, false, nil
+	}
+	response, err := get(ctx, url)
+	if err == nil {
+		dataNew, readErr := io.ReadAll(io.LimitReader(response.Body, (4<<20)+1))
+		response.Body.Close()
+		if readErr == nil && validReleaseData(dataNew) {
+			return dataNew, time.Time{}, false, nil
+		}
+		err = fmt.Errorf("GitHub 发布信息无效")
+	}
+	if valid {
+		return data, saved, true, err
+	}
+	return nil, time.Time{}, false, err
+}
+
+func saveReleaseCache(url string, data []byte) {
+	cache := releaseCachePath(url)
+	if cache == "" || os.MkdirAll(filepath.Dir(cache), 0700) != nil {
+		return
+	}
+	f, err := os.CreateTemp(filepath.Dir(cache), ".release-*")
+	if err != nil {
+		return
+	}
+	defer os.Remove(f.Name())
+	_, err = f.Write(data)
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		_ = os.Rename(f.Name(), cache)
+	}
+}
+
+func discardReleaseCache(url string, data []byte, saved time.Time) {
+	if saved.IsZero() {
+		return
+	}
+	path := releaseCachePath(url)
+	current, err := os.ReadFile(path)
+	if err == nil && bytes.Equal(current, data) {
+		_ = os.Remove(path)
+	}
 }
 
 func latest(ctx context.Context, repo, name string, pattern *regexp.Regexp) (string, asset, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	response, err := get(ctx, "https://api.github.com/repos/"+repo+"/releases/latest")
-	if err != nil {
+	url := "https://api.github.com/repos/" + repo + "/releases/latest"
+	data, saved, stale, err := releaseData(ctx, url)
+	if err != nil && !stale {
 		return "", asset{}, err
 	}
-	defer response.Body.Close()
 	var release struct {
 		Tag        string `json:"tag_name"`
 		Draft      bool
 		Prerelease bool
 		Assets     []asset
 	}
-	if err := json.NewDecoder(io.LimitReader(response.Body, 4<<20)).Decode(&release); err != nil {
+	if err := json.Unmarshal(data, &release); err != nil {
+		discardReleaseCache(url, data, saved)
 		return "", asset{}, err
 	}
 	if release.Draft || release.Prerelease || !stableVersion.MatchString(release.Tag) {
+		discardReleaseCache(url, data, saved)
 		return "", asset{}, fmt.Errorf("正式发布版本无效")
 	}
 	for _, item := range release.Assets {
 		if (item.Name == name || pattern != nil && pattern.MatchString(item.Name)) && item.URL == "https://github.com/"+repo+"/releases/download/"+release.Tag+"/"+item.Name && digestPattern.MatchString(item.Digest) {
+			if stale {
+				return "", asset{}, fmt.Errorf("GitHub 检查失败，旧缓存 %s：%s", saved.Local().Format("01-02 15:04"), release.Tag)
+			}
+			if saved.IsZero() {
+				saveReleaseCache(url, data)
+			}
+			item.CachedAt = saved
 			return strings.TrimPrefix(release.Tag, "v"), item, nil
 		}
 	}
+	discardReleaseCache(url, data, saved)
 	return "", asset{}, fmt.Errorf("发布缺少可验证的 %s", name)
 }
 

@@ -42,6 +42,7 @@ type model struct {
 	selected                       map[int]bool
 	failures                       map[int]string
 	checks                         chan int
+	forceRefresh                   bool
 	console                        *console
 	searching                      bool
 	searchStart                    int
@@ -93,7 +94,8 @@ func (m *model) checkNext() tea.Cmd {
 	select {
 	case i, ok := <-m.checks:
 		if ok {
-			return func() tea.Msg { return checked{i, check(m.ctx, catalog[i], m.home, m.ubuntu)} }
+			ctx := context.WithValue(m.ctx, forceReleaseRefresh{}, m.forceRefresh)
+			return func() tea.Msg { return checked{i, check(ctx, catalog[i], m.home, m.ubuntu)} }
 		}
 	default:
 	}
@@ -280,6 +282,7 @@ func (m *model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		m.rows[msg.index] = msg.result
 		m.remaining--
 		if m.remaining == 0 {
+			m.forceRefresh = false
 			for i := range m.selected {
 				if !m.rows[i].update {
 					delete(m.selected, i)
@@ -394,6 +397,7 @@ func (m *model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 					return m, m.batch()
 				case msg.X < 25:
 					if !m.busy {
+						m.forceRefresh = true
 						return m, m.scan()
 					}
 				case msg.X < 33:
@@ -495,7 +499,8 @@ func (m *model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 				i := m.order[m.cursor]
 				m.remaining = 1
 				m.rows[i] = result{}
-				return m, tea.Batch(ticker(), func() tea.Msg { return checked{i, check(m.ctx, catalog[i], m.home, m.ubuntu)} })
+				ctx := context.WithValue(m.ctx, forceReleaseRefresh{}, true)
+				return m, tea.Batch(ticker(), func() tea.Msg { return checked{i, check(ctx, catalog[i], m.home, m.ubuntu)} })
 			}
 			if key == "enter" && !m.busy && m.remaining == 0 {
 				m.prepare(false)
@@ -590,7 +595,8 @@ func (m *model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 				}
 			}
 		case "r":
-			if !m.setup && !m.busy {
+			if !m.setup && !m.busy && m.remaining == 0 {
+				m.forceRefresh = true
 				return m, m.scan()
 			}
 		case "R":
@@ -713,6 +719,9 @@ func (m *model) View() string {
 		i := m.order[m.cursor]
 		row := m.rows[i]
 		lines := []string{"当前  " + row.current, "可用  " + row.next, row.status}
+		if !row.asset.CachedAt.IsZero() {
+			lines = append(lines, "GitHub 缓存时间  "+row.asset.CachedAt.Local().Format("2006-01-02 15:04:05"))
+		}
 		if state := m.queue[i]; state != "" {
 			lines = append(lines, state)
 		}
