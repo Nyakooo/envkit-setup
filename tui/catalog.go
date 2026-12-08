@@ -23,6 +23,7 @@ type entry struct {
 
 var archName = map[string]string{"amd64": "x86_64", "arm64": "aarch64"}[runtime.GOARCH]
 var catalog = []entry{
+	{name: "Mole", binary: "mo", versionArg: "--version"},
 	{name: "Termune", repo: "Nyakooo/termune", file: "termune-" + archName + "-unknown-linux-gnu", binary: "termune", versionArg: "--version"},
 	{name: "Ticktop", repo: "Nyakooo/ticktop", file: "ticktop-" + archName + "-unknown-linux-musl.tar.gz", binary: "ticktop", member: "ticktop", versionArg: "--version"},
 	{name: "Termihomo", repo: "Nyakooo/termihomo", file: "termihomo-linux-" + runtime.GOARCH + ".tar.gz", binary: "termihomo", member: "termihomo", versionArg: "version"},
@@ -154,6 +155,17 @@ func check(ctx context.Context, e entry, home, ubuntu string) result {
 			return result{status: "无法读取本地版本"}
 		}
 	}
+	if e.binary == "mo" {
+		output, err := runMoleInstaller(ctx, home, "--latest")
+		next := strings.TrimSpace(output)
+		if err != nil {
+			return result{current: current, status: err.Error()}
+		}
+		if numericVersion.FindString(next) != next || next == "" {
+			return result{current: current, status: "Mole 版本信息无效"}
+		}
+		return versions(ctx, current, next)
+	}
 	next, bundle, err := latest(ctx, e.repo, e.file, e.pattern)
 	if err != nil {
 		return result{current: current, status: err.Error()}
@@ -182,6 +194,16 @@ func versions(ctx context.Context, current, next string) result {
 }
 
 func releaseInstall(ctx context.Context, e entry, state result, home string, progress func(int64, int64)) error {
+	if e.binary == "mo" {
+		if _, err := runMoleInstaller(ctx, home, "--version", state.next); err != nil {
+			return err
+		}
+		output, err := exec.CommandContext(ctx, filepath.Join(home, ".local", "bin", "mo"), "--version").Output()
+		if err != nil || numericVersion.FindString(string(output)) != state.next {
+			return fmt.Errorf("Mole 安装后版本校验失败")
+		}
+		return nil
+	}
 	dir, err := os.MkdirTemp("", "envkit-download-*")
 	if err != nil {
 		return err
@@ -224,6 +246,28 @@ func releaseInstall(ctx context.Context, e entry, state result, home string, pro
 		return err
 	}
 	return os.Rename(stagedLauncher, target)
+}
+
+func runMoleInstaller(ctx context.Context, home string, args ...string) (string, error) {
+	dir, err := os.MkdirTemp("", "envkit-mole-*")
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(dir)
+	script := filepath.Join(dir, "install.sh")
+	const url = "https://raw.githubusercontent.com/tw93/Mole/linux/install.sh"
+	if out, err := exec.CommandContext(ctx, "curl", "-fsSL", "--connect-timeout", "8", "-o", script, url).CombinedOutput(); err != nil {
+		return "", fmt.Errorf("Mole 安装器下载失败：%s (%w)", strings.TrimSpace(string(out)), err)
+	}
+	cmd := exec.CommandContext(ctx, "bash", append([]string{script}, args...)...)
+	cmd.Env = append(os.Environ(), "HOME="+home)
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	output, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("Mole 安装器执行失败：%s (%w)", strings.TrimSpace(stderr.String()+" "+string(output)), err)
+	}
+	return string(output), nil
 }
 
 const musicDLLauncher = `#!/bin/sh

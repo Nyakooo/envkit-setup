@@ -2,7 +2,7 @@
 # Interactive Ubuntu desktop setup. Run with POSIX sh.
 set -eu
 
-INSTALLER_VERSION=0.8.11
+INSTALLER_VERSION=0.8.12
 STATE="$HOME/.local/state/ubuntu-init"
 TMP=""
 PLAN_ONLY=0
@@ -762,6 +762,23 @@ termune_install() {
   fi
   github_tui_install termune Termune --version termihomo_configure_path
 }
+
+mole_install() (
+  installer="$TMP/mole-install.sh"
+  download https://raw.githubusercontent.com/tw93/Mole/linux/install.sh "$installer" || return 1
+  latest=$(bash "$installer" --latest) || return 1
+  printf '%s\n' "$latest" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || return 1
+  current=''
+  if [ -x "$HOME/.local/bin/mo" ]; then
+    current=$(program_version "$HOME/.local/bin/mo" --version) || return 1
+    [ -n "$current" ] || return 1
+  fi
+  if version_action Mole "$current" "$latest"; then :; else
+    [ "$?" -eq 1 ]; return $?
+  fi
+  bash "$installer" --version "$latest" || return 1
+  [ "$(program_version "$HOME/.local/bin/mo" --version)" = "$latest" ]
+)
 
 music_dl_install() {
   github_tui_install music-dl 'Music DL CLI' --version music_dl_configure
@@ -2960,6 +2977,7 @@ initialization_steps() {
   optional '终端和截图工具' terminal_tools_setup
   optional Termune termune_install
   optional 'Music DL CLI' music_dl_install
+  optional Mole mole_install
   optional 'Git 配置与 SSH 密钥' git_ssh_key_setup
   optional 'Vim 配置' vim_setup
   optional 'Oh My Zsh' zsh_setup
