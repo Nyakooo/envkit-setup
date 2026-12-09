@@ -36,7 +36,6 @@ var catalog = []entry{
 	{name: "TRAE CN", pkg: "trae-cn"},
 	{name: "LocalSend", pkg: "localsend", repo: "localsend/localsend", pattern: regexp.MustCompile(map[string]string{"amd64": `linux-x86-64\.deb$`, "arm64": `linux-(aarch64|arm-?64)\.deb$`}[runtime.GOARCH])},
 	{name: "Music DL CLI", repo: "guohuiyuan/go-music-dl", file: "go-music-dl_linux_" + runtime.GOARCH + ".tar.gz", binary: "music-dl", member: "music-dl", versionArg: "--version"},
-	{name: "Vicinae", pkg: "vicinae"},
 	{name: "WowType", pkg: "wowtype", repo: "Gloridust/WowType"},
 	{name: "Docker CE", pkg: "docker-ce"},
 	{name: "Docker CLI", pkg: "docker-ce-cli"},

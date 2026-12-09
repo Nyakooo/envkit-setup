@@ -108,7 +108,6 @@ Git 身份按全局配置逐项检查，已有值不询问、不覆盖。缺失�
 | mpv | 视频与音频播放 | 自动检查安装 |
 | OBS Studio | 录屏与直播，含 `obs-plugins` | 自动安装；GNOME Wayland 补齐录屏 portal |
 | Flameshot | 截图 | 自动安装；GNOME 下配置快捷键 |
-| Vicinae | 启动器，含兼容的 GNOME 扩展 | 自动安装并配置登录自启 |
 | Copyous | 剪贴板历史 | 安装并启用兼容的 GNOME 扩展；无匹配版本时跳过 |
 | indicator-sysmonitor | 顶部栏网络、CPU、内存、温度与风扇监控 | 自动配置登录自启；无传感器数据显示 `—` |
 | GNOME System Monitor | 系统资源监视器 | 自动检查安装 |
@@ -126,7 +125,6 @@ Zed 安装到 `~/.local/zed.app/`，添加应用菜单入口和 `~/.local/bin/ze
 | --- | --- |
 | CapsLock / Esc | 本机键盘通过 keyd 双向互换，自动让名称含 KVM 或 GL.iNet 的键盘沿用控制端交换，无需选择。其他设备可一次性用 `ENVKIT_PASSTHROUGH_KEYBOARDS="厂商ID:产品ID"` 指定完整透传列表（空值表示全部由 Ubuntu 交换），保留已有自定义 keyd 配置；冲突时停止该项 |
 | 截图 | `Ctrl+Alt+A`、`Print` 调用 Flameshot，移除这两个按键的冲突绑定 |
-| 启动器 | `Super+空格` 打开 Vicinae |
 | 剪贴板 | `Super+V` 打开 Copyous，隐藏顶部栏图标 |
 | 输入法 | 英文键盘 + WowType，默认 `Ctrl+空格` 切换中英文；保留已有输入法软件包和词库 |
 | Zsh 别名 | `ra` → ranger，`ter` → `~/.local/bin/termihomo`，`tick` → `~/.local/bin/ticktop` |

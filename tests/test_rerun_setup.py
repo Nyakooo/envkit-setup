@@ -13,12 +13,12 @@ class RerunTests(unittest.TestCase):
     def shell(self, home, code):
         env = dict(os.environ, HOME=str(home), PATH=str(home / 'bin') + ':' + os.environ['PATH'])
         env.pop('ZDOTDIR', None)
-        result = subprocess.run(['sh', '-c', FUNCTIONS + '''
+        result = subprocess.run(['sh'], input=FUNCTIONS + '''
 trap - EXIT
 TMP="$HOME/tmp"; mkdir -p "$TMP" "$STATE"
 STEP_EVENTS="$TMP/events"; export STEP_EVENTS
 refresh_zsh_env() { :; }
-''' + code], env=env, capture_output=True, text=True)
+''' + code, env=env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return result
 
@@ -42,51 +42,6 @@ refresh_zsh_env() { :; }
             (home / '.vimrc').unlink()
             self.shell(home, 'vim_setup\n')
             self.assertEqual((home / '.vimrc').read_bytes(), before[0][0])
-
-    def test_vicinae_skips_restart_but_handles_updates_and_stopped_service(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            home = Path(tmp)
-            binary = home / '.local/bin/vicinae'
-            binary.parent.mkdir(parents=True)
-            binary.write_text('#!/bin/sh\nexit 0\n')
-            binary.chmod(0o755)
-            mockbin = home / 'bin'
-            mockbin.mkdir()
-            for name in ['update-desktop-database', 'xdg-mime']:
-                mock = mockbin / name
-                mock.write_text('#!/bin/sh\nexit 0\n')
-                mock.chmod(0o755)
-            stubs = r'''
-systemctl() {
- printf '%s\n' "$*" >> "$TMP/services"
- case "$2" in
- is-active) [ ! -f "$TMP/stopped" ] ;;
- start) rm -f "$TMP/stopped" ;;
- *) return 0 ;;
- esac
-}
-'''
-            self.shell(home, stubs + 'launcher_service_setup no\n')
-            runtime = home / '.config/systemd/user/vicinae.service.d/runtime.conf'
-            before = (runtime.read_bytes(), runtime.stat().st_mtime_ns)
-            log = home / 'tmp/services'
-            log.write_text('')
-            self.shell(home, stubs + 'launcher_service_setup no\n')
-            self.assertEqual(before, (runtime.read_bytes(), runtime.stat().st_mtime_ns))
-            self.assertNotIn('restart', log.read_text())
-            self.assertNotIn('daemon-reload', log.read_text())
-            self.shell(home, stubs + 'launcher_service_setup yes\n')
-            self.assertIn('restart vicinae.service', log.read_text())
-            log.write_text('')
-            (home / 'tmp/stopped').touch()
-            self.shell(home, stubs + 'launcher_service_setup no\n')
-            self.assertIn('start vicinae.service', log.read_text())
-            self.assertNotIn('restart', log.read_text())
-            runtime.unlink()
-            log.write_text('')
-            self.shell(home, stubs + 'launcher_service_setup no\n')
-            self.assertIn('daemon-reload', log.read_text())
-            self.assertIn('restart vicinae.service', log.read_text())
 
     def test_monitor_format_skips_matching_content(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -2692,110 +2692,22 @@ Gio.Settings.sync()
 PY
 }
 
-# Keep a working launcher running unless its binary or service environment changed.
-launcher_service_setup() (
-  vicinae_updated=${1:-no}
-  runtime="$HOME/.config/systemd/user/vicinae.service.d/runtime.conf"
-  mkdir -p "$(dirname "$runtime")" || return 1
-  backup_user_file "$runtime" || return 1
-  python3 - "$TMP/vicinae-runtime.conf" <<'PYVICINAEPATH'
-from pathlib import Path
-import os, sys
-home = Path.home()
-paths = [str(home / '.local/bin')]
-nodes = sorted((home / '.nvm/versions/node').glob('*/bin'), key=lambda p: p.stat().st_mtime, reverse=True)
-if nodes: paths.append(str(nodes[0]))
-paths.extend(os.environ['PATH'].split(':'))
-value = ':'.join(dict.fromkeys(paths)).replace('%', '%%').replace('\\', '\\\\').replace('"', '\\"')
-Path(sys.argv[1]).write_text('[Service]\nEnvironment="PATH=' + value + '"\n')
-PYVICINAEPATH
-  [ "$?" -eq 0 ] || return 1
-  runtime_changed=no
-  if ! cmp -s "$TMP/vicinae-runtime.conf" "$runtime"; then
-    apply_user_config "$TMP/vicinae-runtime.conf" "$runtime" || return 1
-    runtime_changed=yes
-  fi
-  if [ "$runtime_changed" = yes ] ||
-      [ "$(systemctl --user show -p NeedDaemonReload --value vicinae.service)" = yes ]; then
-    systemctl --user daemon-reload || return 1
-    runtime_changed=yes
-  fi
-  update-desktop-database "$HOME/.local/share/applications" || return 1
-  xdg-mime default vicinae-url-handler.desktop x-scheme-handler/vicinae || return 1
-  if ! systemctl --user is-enabled --quiet vicinae.service; then
-    systemctl --user enable vicinae.service || return 1
-    record_step_event change
-  fi
-  if ! systemctl --user is-active --quiet vicinae.service; then
-    systemctl --user start vicinae.service || return 1
-    record_step_event change
-  elif [ "$vicinae_updated" = yes ] || [ "$runtime_changed" = yes ]; then
-    systemctl --user restart vicinae.service || return 1
-    record_step_event change
-  else
-    say 'Vicinae：服务配置正确且正在运行，跳过重启。'
-    record_step_event skip
-  fi
-  "$HOME/.local/bin/vicinae" version || return 1
-  systemctl --user is-active --quiet vicinae.service
-)
-
 launcher_setup() {
-  [ "$DE" = gnome ] || { warn "当前桌面不支持 Copyous/Vicinae 自动适配，跳过。"; return 0; }
+  [ "$DE" = gnome ] || { warn "当前桌面不支持 Copyous 自动适配，跳过。"; return 0; }
   [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] || {
-    warn 'Copyous/Vicinae 自动适配需要已登录的 GNOME 桌面会话。'; return 1;
+    warn 'Copyous 自动适配需要已登录的 GNOME 桌面会话。'; return 1;
   }
   apt install -y --no-install-recommends python3-gi gir1.2-gtk-3.0 gir1.2-gda-5.0 \
     gir1.2-gsound-1.0 jq desktop-file-utils xdg-utils || return 1
   copyous_supported=1
-  vicinae_extension_supported=1
   launcher_extension copyous@boerdereinar.dev || {
     rc=$?; [ "$rc" -eq 3 ] || return "$rc"
     copyous_supported=0
   }
-  launcher_extension vicinae@dagimg-dot || {
-    rc=$?; [ "$rc" -eq 3 ] || return "$rc"
-    vicinae_extension_supported=0
-  }
-  download https://api.github.com/repos/vicinaehq/vicinae/releases/latest "$TMP/vicinae-release.json" || return 1
-  python3 - "$TMP/vicinae-release.json" "$ARCH" > "$TMP/vicinae-asset" <<'PY'
-import json, re, sys
-release = json.load(open(sys.argv[1]))
-arch = {'amd64': 'x86_64', 'arm64': 'aarch64'}[sys.argv[2]]
-asset = next(a for a in release['assets'] if a['name'] == f'Vicinae-{arch}.AppImage')
-url, digest = asset['browser_download_url'], asset.get('digest', '')
-if not url.startswith('https://github.com/vicinaehq/vicinae/releases/download/') or not re.fullmatch('sha256:[0-9a-f]{64}', digest):
-    raise SystemExit('官方发布缺少可验证的 SHA-256，停止安装')
-print(url)
-print(digest.split(':')[1])
-PY
-  [ "$?" -eq 0 ] || return 1
-  latest_vicinae=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tag_name"].lstrip("v"))' "$TMP/vicinae-release.json") || return 1
-  current_vicinae=''
-  if [ -x "$HOME/.local/bin/vicinae" ]; then
-    current_vicinae=$(program_version "$HOME/.local/bin/vicinae" version)
-    [ -n "$current_vicinae" ] || { warn '无法读取已有 Vicinae 版本，保留现有安装。'; return 1; }
-  elif command -v vicinae >/dev/null 2>&1; then
-    current_vicinae=$(program_version vicinae version)
-    [ -n "$current_vicinae" ] || { warn '无法读取已有 Vicinae 版本，保留现有安装。'; return 1; }
-  fi
-  vicinae_updated=no
-  if version_action Vicinae "$current_vicinae" "$latest_vicinae"; then
-    asset_url=$(sed -n '1p' "$TMP/vicinae-asset")
-    asset_sha=$(sed -n '2p' "$TMP/vicinae-asset")
-    curl --fail --location --connect-timeout 8 --max-time 600 --retry 2 \
-      "$asset_url" -o "$TMP/Vicinae.AppImage" || return 1
-    printf '%s  %s\n' "$asset_sha" "$TMP/Vicinae.AppImage" | sha256sum -c - || return 1
-    download https://vicinae.com/install "$TMP/vicinae-install.sh" || return 1
-    bash "$TMP/vicinae-install.sh" --prefix "$HOME/.local" --appimage "$TMP/Vicinae.AppImage" || return 1
-    vicinae_updated=yes
-  else
-    rc=$?; [ "$rc" -eq 1 ] || return 1
-  fi
-  python3 - "$STATE" "$copyous_supported" "$vicinae_extension_supported" <<'PY'
-# ubuntu-init Copyous/Vicinae configuration
+  python3 - "$STATE" "$copyous_supported" <<'PY'
+# ubuntu-init Copyous configuration
 from pathlib import Path
-import json, os, shlex, sys
+import json, os, sys
 import gi
 gi.require_version('Gtk', '3.0')
 from gi.repository import Gio, Gtk
@@ -2817,19 +2729,12 @@ def extension(uuid, schema):
     source = Gio.SettingsSchemaSource.new_from_directory(str(directory), Gio.SettingsSchemaSource.get_default(), False)
     return Gio.Settings.new_full(source.lookup(schema, False), None, None)
 copyous_supported = len(sys.argv) < 3 or sys.argv[2] == '1'
-vicinae_extension_supported = len(sys.argv) < 4 or sys.argv[3] == '1'
 from gi.repository import GLib
 if copyous_supported:
     copyous = extension('copyous@boerdereinar.dev', 'org.gnome.shell.extensions.copyous')
     save(copyous, 'indicator-display', GLib.Variant('s', 'hidden'))
     save(copyous, 'open-clipboard-dialog-shortcut', GLib.Variant('as', ['<Super>v']))
-if vicinae_extension_supported:
-    vicinae = extension('vicinae@dagimg-dot', 'org.gnome.shell.extensions.vicinae')
-    save(vicinae, 'show-status-indicator', GLib.Variant('b', False))
-media = Gio.Settings.new('org.gnome.settings-daemon.plugins.media-keys')
-path = '/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/vicinae/'
-paths = media.get_strv('custom-keybindings')
-targets = {Gtk.accelerator_parse(x) for x in (['<Super>v'] if copyous_supported else []) + ['<Super>space']}
+targets = {Gtk.accelerator_parse(x) for x in (['<Super>v'] if copyous_supported else [])}
 for schema in ['org.gnome.desktop.wm.keybindings', 'org.gnome.shell.keybindings',
                'org.gnome.settings-daemon.plugins.media-keys']:
     settings = Gio.Settings.new(schema)
@@ -2839,32 +2744,19 @@ for schema in ['org.gnome.desktop.wm.keybindings', 'org.gnome.shell.keybindings'
         old = value.unpack()
         new = [x for x in old if Gtk.accelerator_parse(x) not in targets]
         if new != old: save(settings, key, GLib.Variant('as', new))
-for entry in paths:
+media = Gio.Settings.new('org.gnome.settings-daemon.plugins.media-keys')
+for entry in media.get_strv('custom-keybindings'):
     settings = Gio.Settings.new_with_path('org.gnome.settings-daemon.plugins.media-keys.custom-keybinding', entry)
-    if entry != path and Gtk.accelerator_parse(settings.get_string('binding')) in targets:
+    if Gtk.accelerator_parse(settings.get_string('binding')) in targets:
         save(settings, 'binding', GLib.Variant('s', ''))
-settings = Gio.Settings.new_with_path('org.gnome.settings-daemon.plugins.media-keys.custom-keybinding', path)
-for key, value in {'name': 'Vicinae 启动器', 'command': shlex.quote(str(home / '.local/bin/vicinae')) + ' toggle', 'binding': '<Super>space'}.items():
-    save(settings, key, GLib.Variant('s', value))
-save(media, 'custom-keybindings', GLib.Variant('as', list(dict.fromkeys(paths + [path]))))
 Gio.Settings.sync()
 if changes and not backup.exists(): pending.replace(backup)
-# Absolute desktop commands also work when ~/.local/bin is absent from the GUI PATH.
-desktop_changed = False
-for desktop in (home / '.local/share/applications').glob('vicinae*.desktop'):
-    old = desktop.read_text()
-    new = old.replace('Exec=vicinae', 'Exec=' + str(home / '.local/bin/vicinae'))
-    if new != old:
-        desktop.write_text(new)
-        desktop_changed = True
 if os.environ.get('STEP_EVENTS'):
     with open(os.environ['STEP_EVENTS'], 'a') as events:
-        events.write('change\n' if changes or desktop_changed else 'skip\n')
+        events.write('change\n' if changes else 'skip\n')
 PY
   [ "$?" -eq 0 ] || return 1
-  launcher_service_setup "$vicinae_updated" || return 1
   if [ "$copyous_supported" -eq 1 ]; then printf 'Copyous: Super+V，隐藏顶栏图标。\n'; fi
-  printf 'Vicinae: Super+空格，登录自启；兼容的扩展已配置隐藏图标。不兼容的扩展已跳过，请保存工作后注销重登录以加载新扩展。\n'
 }
 
 git_ssh_key_setup() (
@@ -2994,7 +2886,7 @@ initialization_steps() {
   optional 'Rust 开发环境' apt install -y --no-install-recommends cargo rustc build-essential pkg-config libasound2-dev
   optional 'Go 开发环境（七牛模块代理）' go_setup
   optional 'TRAE CN' trae_cn
-  optional 'Copyous/Vicinae' launcher_setup
+  optional 'Copyous' launcher_setup
   optional 'OBS Studio' obs_studio
   optional LocalSend localsend
   optional Docker docker_engine
