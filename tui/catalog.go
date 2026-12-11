@@ -32,6 +32,7 @@ var catalog = []entry{
 	{name: "WeChat", pkg: "wechat"},
 	{name: "DBX", pkg: "dbx", repo: "t8y2/dbx", pattern: regexp.MustCompile(`^DBX_[0-9]+\.[0-9]+\.[0-9]+_` + runtime.GOARCH + `\.deb$`)},
 	{name: "Antigravity", pkg: "antigravity"},
+	{name: "SysBar", pkg: "sysbar", repo: "Nyakooo/sysbar", pattern: regexp.MustCompile(`^sysbar_[0-9]+\.[0-9]+\.[0-9]+_` + runtime.GOARCH + `\.deb$`)},
 	{name: "AIQuota", pkg: "ai-quota", repo: "Nyakooo/ai-quota", pattern: regexp.MustCompile(`^ai-quota_[^/]+_` + runtime.GOARCH + `\.deb$`)},
 	{name: "TRAE CN", pkg: "trae-cn"},
 	{name: "LocalSend", pkg: "localsend", repo: "localsend/localsend", pattern: regexp.MustCompile(map[string]string{"amd64": `linux-x86-64\.deb$`, "arm64": `linux-(aarch64|arm-?64)\.deb$`}[runtime.GOARCH])},

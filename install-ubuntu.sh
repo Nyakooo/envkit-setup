@@ -1870,228 +1870,36 @@ if not target.exists() and not Path(str(target) + '.absent').exists():
 PY
 }
 
-sysmonitor_format() {
-  config="$HOME/.config/indicator-sysmonitor/settings.json"
-  [ -f "$config" ] || return 0
-  # Older local adapters need the new sensor classes before using this template.
-  grep -q 'class CpuTemperatureSensor' "$HOME/.local/share/indicator-sysmonitor/sysmonitor_common/sensors.py" 2>/dev/null || return 0
-  say '更新状态栏格式：{netcomp} u {cpu} m {mem} c {cpu_temp} {fan_rpm}'
-  backup_user_file "$config" || return 1
-  format_changed=$(python3 - "$config" <<'PYFORMAT'
-import json, sys
-from pathlib import Path
-config = Path(sys.argv[1])
-data = json.loads(config.read_text())
-desired = '{netcomp} u {cpu} m {mem} c {cpu_temp} {fan_rpm}'
-if data.get('custom_text') == desired:
-    print('skip')
-else:
-    data['custom_text'] = desired
-    config.write_text(json.dumps(data, indent=2) + '\n')
-    print('change')
-PYFORMAT
-  ) || return 1
-  record_step_event "$format_changed"
-}
-
-sysmonitor() {
-  say '安装 System Monitor 和低开销顶部监控（CPU/内存/网速/温度/风扇）'
-  sysmonitor_format || return 1
-  apt install -y --no-install-recommends git python3-gi python3-psutil \
-    gir1.2-gtk-3.0 gir1.2-ayatanaappindicator3-0.1 udisks2 gnome-system-monitor || return 1
-  if [ "$DE" = gnome ]; then
-    if [ "$VERSION_ID" = 26.04 ]; then
-      apt install -y --no-install-recommends gnome-shell-ubuntu-extensions || return 1
-    else
-      apt install -y --no-install-recommends gnome-shell-extension-appindicator || return 1
-    fi
-    gnome-extensions enable ubuntu-appindicators@ubuntu.com 2>/dev/null || \
-      warn 'AppIndicator 扩展将在注销重新登录后载入。'
+sysbar_setup() (
+  if [ "$DE" != gnome ] || ! gnome-shell --version | grep -Eq '^GNOME Shell 50([.]|$)'; then
+    say 'SysBar 需要 GNOME Shell 50，跳过安装。'
+    record_step_event skip
+    return 0
   fi
-  if [ -x "$HOME/.local/bin/indicator-sysmonitor" ]; then
-    monitor_current=$(tail -n 1 "$STATE/sysmonitor-revisions.log" 2>/dev/null || :)
-    monitor_remote=$(GIT_TERMINAL_PROMPT=0 git -c http.connectTimeout=15 -c http.lowSpeedLimit=1024 -c http.lowSpeedTime=30 ls-remote https://github.com/fossfreedom/indicator-sysmonitor.git HEAD) || return 1
-    monitor_latest=$(printf '%s\n' "$monitor_remote" | awk 'NR == 1 {print $1}')
-    [ -n "$monitor_latest" ] || return 1
-    if [ "$monitor_current" = "$monitor_latest" ]; then
-      if grep -q 'class CpuTemperatureSensor' "$HOME/.local/share/indicator-sysmonitor/sysmonitor_common/sensors.py" 2>/dev/null; then
-        say '顶部监控：已是最新提交，跳过。'; record_step_event skip; return 0
-      fi
-      say '更新本地监控适配：增加独立 CPU 温度和风扇字段'
-    else
-      confirm_update "顶部监控：本地 ${monitor_current:-未知版本}，上游 $monitor_latest，是否更新？" y || { record_step_event skip; return 0; }
-    fi
-  fi
-  git_clone --depth 1 https://github.com/fossfreedom/indicator-sysmonitor.git "$TMP/sysmonitor" || return 1
-  for target in "$HOME/.local/share/indicator-sysmonitor" "$HOME/.local/bin/indicator-sysmonitor" \
-      "$HOME/.config/indicator-sysmonitor/settings.json" "$HOME/.config/autostart/indicator-sysmonitor.desktop" \
-      "$HOME/.local/share/applications/indicator-sysmonitor.desktop"; do
-    backup_user_file "$target" || return 1
-  done
-  python3 - "$TMP/sysmonitor" <<'PY'
-# ubuntu-init monitor installer: kept inline for the single-file download entry point.
+  download https://api.github.com/repos/Nyakooo/sysbar/releases/latest "$TMP/sysbar-release.json" || return 1
+  python3 - "$TMP/sysbar-release.json" "$ARCH" > "$TMP/sysbar-asset" <<'PYSYSBAR'
+import json, re, sys
 from pathlib import Path
-import json, shutil, sys
-source = Path(sys.argv[1])
-home = Path.home()
-target = home / '.local/share/indicator-sysmonitor'
-module = source / 'sysmonitor_common/sensors.py'
-s = module.read_text()
-anchor = '            for sensor in self.sensor_instances:\n                self.settings'
-if s.count(anchor) != 1:
-    raise RuntimeError('上游传感器接口已改变，停止安装，不覆盖现有程序')
-s = s.replace(anchor, '            telemetry = DesktopTelemetry()\n            self.sensor_instances.extend([telemetry, CpuTemperatureSensor(telemetry), FanSpeedSensor(telemetry)])\n\n' + anchor)
-s += '''
-
-class DesktopTelemetry(BaseSensor):
-    """Kernel sensors and UDisks cache only; never poll SMART hardware."""
-    name = 'desktopstats'
-    desc = 'CPU temperature, disk temperature and fan speed'
-
-    def __init__(self):
-        self.next_disk_read = 0
-        self.disk = '—'
-        self.bus = None
-
-    def get_value(self, sensor):
-        import math
-        from gi.repository import Gio
-        cpu = '—'
-        fan = '—'
-        # psutil reads hwmon/sysfs in-process; no sensors/smartctl subprocesses.
-        try:
-            temperatures = ps.sensors_temperatures()
-            for chip in ('coretemp', 'k10temp', 'zenpower', 'cpu_thermal', 'acpitz'):
-                entries = temperatures.get(chip, [])
-                valid = [e.current for e in entries
-                         if math.isfinite(e.current) and 0 < e.current < 150]
-                if valid:
-                    cpu = '{:.0f}°C'.format(max(valid))
-                    break
-        except (OSError, ValueError):
-            temperatures = {}
-        try:
-            speeds = [e.current for entries in ps.sensors_fans().values()
-                      for e in entries if e.current >= 0]
-            if speeds:
-                fan = '{} RPM'.format(int(max(speeds)))
-        except (OSError, ValueError):
-            pass
-        if sensor == 'cpu_temp':
-            return cpu
-        if sensor == 'fan_rpm':
-            return fan
-        now = time.monotonic()
-        if now >= self.next_disk_read:
-            self.next_disk_read = now + 60
-            disks = []
-            # NVMe hwmon temperature, where the kernel exposes it.
-            for chip, entries in temperatures.items():
-                if chip.startswith(('nvme', 'drivetemp')):
-                    disks.extend(e.current for e in entries
-                                 if math.isfinite(e.current) and 0 < e.current < 150)
-            try:
-                if self.bus is None:
-                    self.bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
-                objects = self.bus.call_sync(
-                    'org.freedesktop.UDisks2', '/org/freedesktop/UDisks2',
-                    'org.freedesktop.DBus.ObjectManager', 'GetManagedObjects',
-                    None, None, Gio.DBusCallFlags.NONE, 1000, None).unpack()[0]
-                for interfaces in objects.values():
-                    ata = interfaces.get('org.freedesktop.UDisks2.Drive.Ata', {})
-                    kelvin = ata.get('SmartTemperature', 0)
-                    if ata.get('SmartEnabled') and 273.15 < kelvin < 423.15:
-                        disks.append(kelvin - 273.15)
-            except GLib.Error:
-                pass
-            self.disk = '{:.0f}°C'.format(max(disks)) if disks else '—'
-        return 'CPU: {} SSD: {} FAN: {}'.format(cpu, self.disk, fan)
-
-
-class CpuTemperatureSensor(BaseSensor):
-    name = 'cpu_temp'
-    desc = 'CPU temperature'
-
-    def __init__(self, telemetry):
-        self.telemetry = telemetry
-
-    def get_value(self, sensor):
-        return self.telemetry.get_value(self.name)
-
-
-class FanSpeedSensor(BaseSensor):
-    name = 'fan_rpm'
-    desc = 'Fan speed in RPM'
-
-    def __init__(self, telemetry):
-        self.telemetry = telemetry
-
-    def get_value(self, sensor):
-        return self.telemetry.get_value(self.name)
-'''
-# Upstream shells out to `ip route` every tick; use the kernel route table instead.
-a = s.index('def get_default_iface():')
-b = s.index('def bytes_to_human(', a)
-s = s[:a] + '''def get_default_iface():
-    try:
-        with open('/proc/net/route') as routes:
-            next(routes, None)
-            for line in routes:
-                fields = line.split()
-                if len(fields) > 3 and fields[1] == '00000000' and int(fields[3], 16) & 1:
-                    return fields[0]
-    except (OSError, ValueError):
-        pass
-    # IPv6-only systems may not have an IPv4 default route.
-    for name, stats in ps.net_if_stats().items():
-        if name != 'lo' and stats.isup:
-            return name
-    return None
-
-''' + s[b:]
-module.write_text(s)
-# Keep the app self-contained in the user's directory, with no system source patching.
-for p in [module, source / 'sysmonitor_common/preferences.py',
-          source / 'indicator_sysmonitor/indicator-sysmonitor']:
-    text = p.read_text().replace("'/usr/share/indicator-sysmonitor'", repr(str(target)))
-    text = text.replace("'/usr/share/applications/indicator-sysmonitor.desktop'",
-                        repr(str(home / '.local/share/applications/indicator-sysmonitor.desktop')))
-    compile(text, str(p), 'exec')
-    p.write_text(text)
-target.mkdir(parents=True, exist_ok=True)
-shutil.copytree(source / 'sysmonitor_common', target / 'sysmonitor_common', dirs_exist_ok=True)
-shutil.copy2(source / 'indicator_sysmonitor/indicator-sysmonitor', target / 'indicator-sysmonitor')
-shutil.copy2(source / 'LICENSE', target / 'LICENSE')
-config = home / '.config/indicator-sysmonitor/settings.json'
-config.parent.mkdir(parents=True, exist_ok=True)
-data = json.loads(config.read_text()) if config.exists() else {}
-data.update(custom_text='{netcomp} u {cpu} m {mem} c {cpu_temp} {fan_rpm}',
-            interval=2, on_startup=True)
-data.setdefault('sensors', {})
-config.write_text(json.dumps(data, indent=2) + '\n')
-wrapper = home / '.local/bin/indicator-sysmonitor'
-wrapper.parent.mkdir(parents=True, exist_ok=True)
-# shlex.quote handles spaces and shell metacharacters in a home directory.
-import shlex
-wrapper.write_text('#!/bin/sh\nexec /usr/bin/python3 ' + shlex.quote(str(target / 'indicator-sysmonitor'))
-                   + ' --config ' + shlex.quote(str(config)) + ' "$@"\n')
-wrapper.chmod(0o755)
-autostart = home / '.config/autostart/indicator-sysmonitor.desktop'
-autostart.parent.mkdir(parents=True, exist_ok=True)
-# Desktop Exec quoting differs from shell quoting; escape reserved characters and %.
-exe = str(wrapper).replace('\\', '\\\\').replace('"', '\\"').replace('`', '\\`').replace('$', '\\$').replace('%', '%%')
-autostart.write_text('[Desktop Entry]\nType=Application\nName=System Monitor Indicator\n'
-                     f'Exec="{exe}"\nX-GNOME-Autostart-enabled=true\nX-GNOME-Autostart-Delay=5\n')
-launcher = home / '.local/share/applications/indicator-sysmonitor.desktop'
-launcher.parent.mkdir(parents=True, exist_ok=True)
-shutil.copy2(autostart, launcher)
-PY
-  rc=$?
-  [ "$rc" -eq 0 ] || return "$rc"
-  git -C "$TMP/sysmonitor" rev-parse HEAD >> "$STATE/sysmonitor-revisions.log" || return 1
-  printf '已配置简洁显示；CPU/风扇每 2 秒读取，硬盘每 60 秒读取缓存。无传感器显示 —；多盘显示最高温度。\n'
-  printf 'System Monitor 已安装。顶部栏在注销重新登录后使用新配置。\n'
-}
+release = json.loads(Path(sys.argv[1]).read_text())
+tag = release.get('tag_name', '')
+if release.get('draft') or release.get('prerelease') or not re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+', tag):
+    raise SystemExit('SysBar 发布版本无效')
+name = f"sysbar_{tag[1:]}_{sys.argv[2]}.deb"
+asset = next ( (a for a in release.get('assets', []) if a.get('name') == name), None)
+url = f'https://github.com/Nyakooo/sysbar/releases/download/{tag}/{name}'
+if not asset or asset.get('browser_download_url') != url or not re.fullmatch(r'sha256:[0-9a-f]{64}', asset.get('digest') or ''):
+    raise SystemExit('SysBar 最新发布缺少可验证的安装包或 SHA-256')
+print(url)
+print(asset['digest'][7:])
+PYSYSBAR
+  [ "$?" -eq 0 ] || return 1
+  url=$(sed -n '1p' "$TMP/sysbar-asset")
+  digest=$(sed -n '2p' "$TMP/sysbar-asset")
+  remote_deb_install SysBar sysbar "$url" "$TMP/sysbar.deb" "$digest" || return 1
+  if [ -n "$(installed_package_version sysbar)" ]; then
+    gnome-extensions enable sysbar@nyaco.cn 2>/dev/null || warn 'SysBar 扩展尚未被 GNOME 识别，请注销重新登录后启用。'
+  fi
+)
 
 kimpanel_setup() {
   [ "$DE" = gnome ] || return 0
@@ -2891,7 +2699,8 @@ initialization_steps() {
   optional LocalSend localsend
   optional Docker docker_engine
   optional 'Docker 镜像源' docker_mirror_setup
-  optional '顶部监控和 System Monitor' sysmonitor
+  optional 'GNOME System Monitor' apt install -y --no-install-recommends gnome-system-monitor
+  optional 'SysBar 顶部监控' sysbar_setup
   optional 'WowType 输入法' wowtype_setup
   optional swap swap_setup
   optional 'Remmina/scrcpy/VLC' apt install -y --no-install-recommends remmina remmina-plugin-rdp remmina-plugin-secret scrcpy vlc

@@ -109,7 +109,7 @@ Git 身份按全局配置逐项检查，已有值不询问、不覆盖。缺失�
 | OBS Studio | 录屏与直播，含 `obs-plugins` | 自动安装；GNOME Wayland 补齐录屏 portal |
 | Flameshot | 截图 | 自动安装；GNOME 下配置快捷键 |
 | Copyous | 剪贴板历史 | 安装并启用兼容的 GNOME 扩展；无匹配版本时跳过 |
-| indicator-sysmonitor | 顶部栏网络、CPU、内存、温度与风扇监控 | 自动配置登录自启；无传感器数据显示 `—` |
+| [SysBar](https://github.com/Nyakooo/sysbar) | GNOME 顶部栏资源监控 | 支持 GNOME Shell 50、`amd64` 和 `arm64`；检查正式版并校验 SHA-256，安装后启用扩展 |
 | GNOME System Monitor | 系统资源监视器 | 自动检查安装 |
 | WowType | Fcitx 5 中文输入法，含配置工具及兼容的 GNOME 候选词面板 | 自动安装并设为默认中文输入法；自动切换支持 GNOME/XFCE |
 

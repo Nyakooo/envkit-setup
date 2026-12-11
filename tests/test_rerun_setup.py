@@ -43,21 +43,5 @@ refresh_zsh_env() { :; }
             self.shell(home, 'vim_setup\n')
             self.assertEqual((home / '.vimrc').read_bytes(), before[0][0])
 
-    def test_monitor_format_skips_matching_content(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            home = Path(tmp)
-            module = home / '.local/share/indicator-sysmonitor/sysmonitor_common/sensors.py'
-            module.parent.mkdir(parents=True)
-            module.write_text('class CpuTemperatureSensor: pass\n')
-            config = home / '.config/indicator-sysmonitor/settings.json'
-            config.parent.mkdir(parents=True)
-            config.write_text('{"custom_text":"old","custom_setting":true}\n')
-            self.shell(home, 'sysmonitor_format\n')
-            before = (config.read_bytes(), config.stat().st_mtime_ns)
-            self.shell(home, 'sysmonitor_format\n')
-            self.assertEqual(before, (config.read_bytes(), config.stat().st_mtime_ns))
-            self.assertIn('"custom_setting": true', config.read_text())
-
-
 if __name__ == '__main__':
     unittest.main()

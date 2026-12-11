@@ -103,96 +103,28 @@ assert not (Path.home() / '.config/autostart').exists()
                          ['keyboard-us', 'wowtype'])
         self.assertEqual(dictionary.read_text(), 'keep')
 
-    def test_monitor_installer_and_sensor_cache(self):
-        # Use real upstream source if provided; otherwise a minimal contract fixture.
-        upstream = os.environ.get('SYSMONITOR_UPSTREAM')
-        stage = Path(self.temp.name) / 'upstream'
-        if upstream:
-            shutil.copytree(upstream, stage)
-        else:
-            (stage / 'sysmonitor_common').mkdir(parents=True)
-            (stage / 'indicator_sysmonitor').mkdir()
-            (stage / 'LICENSE').write_text('fixture')
-            (stage / 'sysmonitor_common/sensors.py').write_text(
-                "import time\nimport psutil as ps\nfrom gi.repository import GLib\n"
-                "def get_default_iface():\n    pass\n"
-                "def bytes_to_human(n):\n    return str(n)\n"
-                "class BaseSensor:\n    pass\n"
-                "class Manager:\n    def __init__(self):\n"
-                "            self.sensor_instances = []\n"
-                "            for sensor in self.sensor_instances:\n                self.settings = {}\n")
-            (stage / 'sysmonitor_common/preferences.py').write_text("ROOT='/usr/share/indicator-sysmonitor'\n")
-            (stage / 'indicator_sysmonitor/indicator-sysmonitor').write_text("ROOT='/usr/share/indicator-sysmonitor'\n")
-        code = payload('# ubuntu-init monitor installer:')
-        self.python(code, stage)
-        config = self.home / '.config/indicator-sysmonitor/settings.json'
-        data = json.loads(config.read_text())
-        data['unrelated'] = 'keep'; config.write_text(json.dumps(data))
-        # Reinstall from clean upstream, as the shell installer does.
-        if upstream:
-            shutil.rmtree(stage); shutil.copytree(upstream, stage)
-            self.python(code, stage)
-            self.assertEqual(json.loads(config.read_text())['unrelated'], 'keep')
-        module = self.home / '.local/share/indicator-sysmonitor/sysmonitor_common/sensors.py'
-        test = '''
-import importlib.util
-from types import SimpleNamespace
-from unittest.mock import Mock
-from gi.repository import Gio
-spec = importlib.util.spec_from_file_location('tested_sensors', __import__('sys').argv[1])
-m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
-s = m.DesktopTelemetry()
-s.bus = Mock()
-s.bus.call_sync.return_value.unpack.return_value = ({'/drive': {
-    'org.freedesktop.UDisks2.Drive.Ata': {'SmartEnabled': True, 'SmartTemperature': 303.15}}},)
-m.ps.sensors_temperatures = lambda: {'coretemp': [SimpleNamespace(current=55)]}
-m.ps.sensors_fans = lambda: {'thinkpad': [SimpleNamespace(current=3000)]}
-assert m.CpuTemperatureSensor(s).get_value('cpu_temp') == '55°C'
-assert m.FanSpeedSensor(s).get_value('fan_rpm') == '3000 RPM'
-assert s.bus.call_sync.call_count == 0
-assert s.get_value('desktopstats') == 'CPU: 55°C SSD: 30°C FAN: 3000 RPM'
-s.get_value('desktopstats'); assert s.bus.call_sync.call_count == 1
-m.ps.sensors_temperatures = lambda: {}
-m.ps.sensors_fans = lambda: {}
-s.next_disk_read = 0
-s.bus.call_sync.return_value.unpack.return_value = ({},)
-assert m.CpuTemperatureSensor(s).get_value('cpu_temp') == '—'
-assert m.FanSpeedSensor(s).get_value('fan_rpm') == '—'
-assert s.get_value('desktopstats') == 'CPU: — SSD: — FAN: —'
-'''
-        self.python(test, module)
-        wrapper = self.home / '.local/bin/indicator-sysmonitor'
-        subprocess.run(['sh', '-n', str(wrapper)], check=True)
-        self.assertTrue(wrapper.stat().st_mode & 0o100)
-        self.assertNotIn('/usr/share/indicator-sysmonitor', module.read_text())
-
-    def test_ubuntu_extension_package_branch(self):
-        lib = Path(self.temp.name) / 'desktop.sh'
-        lib.write_text(TEXT[TEXT.index('backup_user_file() {'):TEXT.index('docker_apt_source() {')])
-        for version, package in [('26.04', 'gnome-shell-ubuntu-extensions'),
-                                 ('24.04', 'gnome-shell-extension-appindicator')]:
-            log = Path(self.temp.name) / ('apt-' + version)
-            mockbin = Path(self.temp.name) / 'bin'; mockbin.mkdir(exist_ok=True)
-            mock = mockbin / 'gnome-extensions'; mock.write_text('#!/bin/sh\nexit 0\n'); mock.chmod(0o755)
-            command = r'''
+    def test_sysbar_installer_selects_verified_release_and_enables_extension(self):
+        lib = Path(self.temp.name) / 'sysbar.sh'
+        lib.write_text(TEXT[TEXT.index('sysbar_setup() ('):TEXT.index('kimpanel_setup() {')])
+        mockbin = Path(self.temp.name) / 'bin'
+        mockbin.mkdir()
+        for name, body in [('gnome-shell', 'echo "GNOME Shell 50.1"'),
+                           ('gnome-extensions', 'echo "$*" >> "$HOME/enabled"')]:
+            path = mockbin / name
+            path.write_text('#!/bin/sh\n' + body + '\n')
+            path.chmod(0o755)
+        command = r'''
 . "$1"
-VERSION_ID="$2"; DE=gnome; TMP="$HOME/tmp"; STATE="$HOME/state"
-mkdir -p "$TMP" "$STATE"
-apt() { printf '%s\n' "$*" >> "$APT_LOG"; }
-git_clone() { :; }
-git() { :; }
-python3() { :; }
-backup_user_file() { :; }
-
-say() { :; }
-warn() { :; }
-sysmonitor
+DE=gnome; ARCH=amd64; TMP="$HOME/tmp"; mkdir -p "$TMP"
+download() { printf '%s' '{"tag_name":"v0.3.0","assets":[{"name":"sysbar_0.3.0_amd64.deb","browser_download_url":"https://github.com/Nyakooo/sysbar/releases/download/v0.3.0/sysbar_0.3.0_amd64.deb","digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}' > "$2"; }
+remote_deb_install() { printf '%s\n' "$*" > "$HOME/installed"; }
+installed_package_version() { echo 0.3.0; }
+sysbar_setup
 '''
-            subprocess.run(['sh', '-c', command, 'test', str(lib), version],
-                           env=dict(self.env, APT_LOG=str(log), PATH=str(mockbin) + ':' + os.environ['PATH']),
-                           check=True, capture_output=True)
-            self.assertIn(package, log.read_text())
-            self.assertIn('gnome-system-monitor', log.read_text())
+        subprocess.run(['sh', '-c', command, 'test', str(lib)],
+                       env=dict(self.env, PATH=str(mockbin) + ':' + os.environ['PATH']), check=True)
+        self.assertIn('sysbar_0.3.0_amd64.deb', (self.home / 'installed').read_text())
+        self.assertIn('enable sysbar@nyaco.cn', (self.home / 'enabled').read_text())
 
     def test_all_embedded_python_compiles(self):
         import re
@@ -200,7 +132,7 @@ sysmonitor
             compile(code, 'embedded-python-' + str(i), 'exec')
 
     def test_backup_does_not_overwrite_original(self):
-        code = TEXT[TEXT.index('backup_user_file() {'):TEXT.index('\nsysmonitor() {')]
+        code = TEXT[TEXT.index('backup_user_file() {'):TEXT.index('\nsysbar_setup() (')]
         lib = Path(self.temp.name) / 'backup.sh'; lib.write_text(code)
         target = self.home / '.xinputrc'; target.write_text('original')
         command = '. "$1"; STATE="$HOME/state"; backup_user_file "$HOME/.xinputrc"'
