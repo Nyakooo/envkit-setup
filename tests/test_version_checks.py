@@ -1,11 +1,9 @@
 """Version decisions run with mocked package inventory, never host APT writes."""
-from pathlib import Path
 import subprocess
 import tempfile
 import unittest
 
-SCRIPT = Path(__file__).resolve().parents[1] / 'install-ubuntu.sh'
-FUNCTIONS = SCRIPT.read_text().split('\n# Single execution entry point.', 1)[0]
+from installer_fixture import FUNCTIONS
 
 
 class VersionChecks(unittest.TestCase):

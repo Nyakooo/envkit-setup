@@ -78,6 +78,13 @@ func compare(ctx context.Context, current, next string) bool {
 	return exec.CommandContext(ctx, "dpkg", "--compare-versions", current, "lt", next).Run() == nil
 }
 
+func (e entry) releasePattern(ubuntu string) *regexp.Regexp {
+	if e.pkg == "wowtype" {
+		return regexp.MustCompile(`^wowtype_[^/]+_ubuntu` + regexp.QuoteMeta(ubuntu) + `_` + runtime.GOARCH + `\.deb$`)
+	}
+	return e.pattern
+}
+
 func check(ctx context.Context, e entry, home, ubuntu string) result {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
@@ -103,10 +110,7 @@ func check(ctx context.Context, e entry, home, ubuntu string) result {
 			} else if e.pkg == "chatgpt" {
 				next, bundle, err = chatGPTLatest(ctx)
 			} else {
-				if e.pkg == "wowtype" {
-					e.pattern = regexp.MustCompile(`^wowtype_[^/]+_ubuntu` + regexp.QuoteMeta(ubuntu) + `_` + runtime.GOARCH + `\.deb$`)
-				}
-				next, bundle, err = latest(ctx, e.repo, e.file, e.pattern)
+				next, bundle, err = latest(ctx, e.repo, e.file, e.releasePattern(ubuntu))
 				if err == nil && e.pkg == "dbx" {
 					if bundle.Name != "DBX_"+next+"_"+runtime.GOARCH+".deb" {
 						err = fmt.Errorf("DBX 正式版安装包版本不匹配")

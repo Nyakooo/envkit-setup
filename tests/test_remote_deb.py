@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 import unittest
 
-SOURCE = (Path(__file__).resolve().parents[1] / 'install-ubuntu.sh').read_text().split('\n# Single execution entry point.', 1)[0]
+from installer_fixture import FUNCTIONS
 
 
 class RemoteDebTests(unittest.TestCase):
@@ -39,7 +39,7 @@ optional 'Example software' remote_deb_install Example example-app https://examp
 print_summary
 cat "$TMP/requests"
 '''
-            return subprocess.run(['sh', '-c', SOURCE + '\n' + code, 'test', tmp, current], input=answer, capture_output=True, text=True)
+            return subprocess.run(['sh', '-c', FUNCTIONS + '\n' + code, 'test', tmp, current], input=answer, capture_output=True, text=True)
 
     def test_same_newer_declined_and_eof_never_download_payload(self):
         for version, answer in [('2.0', ''), ('3.0', ''), ('1.0', 'n\n'), ('1.0', '')]:

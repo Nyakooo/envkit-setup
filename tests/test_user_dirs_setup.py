@@ -5,7 +5,9 @@ import subprocess
 import tempfile
 import unittest
 
-FUNCTIONS = (Path(__file__).resolve().parents[1] / 'install-ubuntu.sh').read_text().split('\n# Single execution entry point.', 1)[0]
+from installer_fixture import FUNCTIONS
+
+SOURCE = (Path(__file__).resolve().parents[1] / 'install-ubuntu.sh').read_text().split('\n# Single execution entry point.', 1)[0]
 NAMES = {'DESKTOP': ('桌面', 'Desktop'), 'DOWNLOAD': ('下载', 'Downloads'),
          'TEMPLATES': ('模板', 'Templates'), 'PUBLICSHARE': ('公共', 'Public'),
          'DOCUMENTS': ('文档', 'Documents'), 'MUSIC': ('音乐', 'Music'),
@@ -126,7 +128,7 @@ class UserDirsTests(unittest.TestCase):
             (home / 'Documents').mkdir()
             (home / '文档/report.txt').write_text('preserve me')
             before = (config / 'user-dirs.dirs').read_bytes()
-            code = FUNCTIONS.split('# ubuntu-init standard home directories:', 1)[1].split('\nPYUSERDIRS', 1)[0]
+            code = SOURCE.split('# ubuntu-init standard home directories:', 1)[1].split('\nPYUSERDIRS', 1)[0]
             code = '# standard home directories:' + code
             fault = "from pathlib import Path\ndef fail_replace(self, target):\n    raise OSError('simulated config failure')\nPath.replace = fail_replace\n"
             result = subprocess.run(['python3', '-c', fault + code, str(home / 'state')],

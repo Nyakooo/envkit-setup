@@ -1,0 +1,57 @@
+name: EnvKit Release Manifest
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+  repository_dispatch:
+    types: [refresh-manifest]
+  push:
+    branches: [master]
+    paths: ['scripts/manifest.py', '.github/workflows/manifest.yml']
+  release:
+    types: [published]
+  workflow_run:
+    workflows: ['EnvKit Release']
+    types: [completed]
+
+permissions:
+  contents: write
+
+concurrency: envkit-manifest
+
+jobs:
+  refresh:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+      - name: Read the previous manifest
+        run: |
+          if git ls-remote --exit-code --heads origin envkit-manifest; then
+            git fetch --depth=1 origin refs/heads/envkit-manifest:refs/heads/envkit-manifest
+            git show envkit-manifest:manifest.json > "$RUNNER_TEMP/manifest.json"
+          else
+            test "$?" = 2
+          fi
+      - name: Validate release metadata
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/manifest.py "$RUNNER_TEMP/manifest.json"
+      - name: Publish static JSON on the manifest branch
+        run: |
+          if git show-ref --verify --quiet refs/heads/envkit-manifest; then
+            git switch envkit-manifest
+          else
+            git switch --orphan envkit-manifest
+          fi
+          cp "$RUNNER_TEMP/manifest.json" manifest.json
+          git add manifest.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Refresh EnvKit release manifest'
+          git push origin HEAD:refs/heads/envkit-manifest

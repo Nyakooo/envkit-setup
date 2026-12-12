@@ -20,6 +20,7 @@ import (
 
 var version = "dev"
 var stableVersion = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
+var assetNamePattern = regexp.MustCompile(`^[A-Za-z0-9._+-]+$`)
 var digestPattern = regexp.MustCompile(`^sha256:[a-f0-9]{64}$`)
 var client = &http.Client{Timeout: 30 * time.Minute}
 
@@ -49,7 +50,7 @@ func releaseCachePath(url string) string {
 	return filepath.Join(home, ".cache", "envkit", "github-releases", hex.EncodeToString(sum[:])+".json")
 }
 
-func releaseData(ctx context.Context, url string) ([]byte, time.Time, bool, error) {
+func cachedRelease(url string) ([]byte, time.Time) {
 	cache := releaseCachePath(url)
 	var data []byte
 	var saved time.Time
@@ -61,12 +62,28 @@ func releaseData(ctx context.Context, url string) ([]byte, time.Time, bool, erro
 			saved = info.ModTime()
 		}
 	}
+	return data, saved
+}
+
+func freshRelease(saved time.Time) bool {
+	age := time.Since(saved)
+	return age >= 0 && age < 30*time.Minute
+}
+
+func releaseData(ctx context.Context, url string) ([]byte, time.Time, bool, error) {
+	data, saved := cachedRelease(url)
 	valid := !saved.IsZero()
 	force, _ := ctx.Value(forceReleaseRefresh{}).(bool)
-	if valid && !force && time.Since(saved) >= 0 && time.Since(saved) < 30*time.Minute {
+	if !force && freshRelease(saved) {
 		return data, saved, false, nil
 	}
-	response, err := get(ctx, url)
+	select {
+	case apiSlot <- struct{}{}:
+		defer func() { <-apiSlot }()
+	case <-ctx.Done():
+		return nil, time.Time{}, false, ctx.Err()
+	}
+	response, err := githubAPI(ctx, url)
 	if err == nil {
 		dataNew, readErr := io.ReadAll(io.LimitReader(response.Body, (4<<20)+1))
 		response.Body.Close()
@@ -81,8 +98,7 @@ func releaseData(ctx context.Context, url string) ([]byte, time.Time, bool, erro
 	return nil, time.Time{}, false, err
 }
 
-func saveReleaseCache(url string, data []byte) {
-	cache := releaseCachePath(url)
+func saveCache(cache string, data []byte) {
 	if cache == "" || os.MkdirAll(filepath.Dir(cache), 0700) != nil {
 		return
 	}
@@ -115,10 +131,38 @@ func latest(ctx context.Context, repo, name string, pattern *regexp.Regexp) (str
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	url := "https://api.github.com/repos/" + repo + "/releases/latest"
+	tag, item, previous := manifestRelease(ctx, repo, name, pattern)
+	if tag != "" {
+		// A direct item refresh can discover a release before the next manifest build.
+		if data, saved := cachedRelease(url); freshRelease(saved) {
+			newTag, fresh, err := releaseAsset(data, repo, name, pattern)
+			if err == nil && newTag != tag && compare(ctx, tag, newTag) {
+				fresh.CachedAt = saved
+				return newTag, fresh, nil
+			}
+		}
+		return tag, item, nil
+	}
 	data, saved, stale, err := releaseData(ctx, url)
 	if err != nil && !stale {
-		return "", asset{}, err
+		return "", asset{}, fmt.Errorf("%w%s", err, previous)
 	}
+	tag, item, parseErr := releaseAsset(data, repo, name, pattern)
+	if parseErr != nil {
+		discardReleaseCache(url, data, saved)
+		return "", asset{}, parseErr
+	}
+	if stale {
+		return "", asset{}, fmt.Errorf("%w，旧缓存 %s：v%s", err, saved.Local().Format("01-02 15:04"), tag)
+	}
+	if saved.IsZero() {
+		saveCache(releaseCachePath(url), data)
+	}
+	item.CachedAt = saved
+	return tag, item, nil
+}
+
+func releaseAsset(data []byte, repo, name string, pattern *regexp.Regexp) (string, asset, error) {
 	var release struct {
 		Tag        string `json:"tag_name"`
 		Draft      bool
@@ -126,26 +170,18 @@ func latest(ctx context.Context, repo, name string, pattern *regexp.Regexp) (str
 		Assets     []asset
 	}
 	if err := json.Unmarshal(data, &release); err != nil {
-		discardReleaseCache(url, data, saved)
 		return "", asset{}, err
 	}
 	if release.Draft || release.Prerelease || !stableVersion.MatchString(release.Tag) {
-		discardReleaseCache(url, data, saved)
 		return "", asset{}, fmt.Errorf("正式发布版本无效")
 	}
 	for _, item := range release.Assets {
-		if (item.Name == name || pattern != nil && pattern.MatchString(item.Name)) && item.URL == "https://github.com/"+repo+"/releases/download/"+release.Tag+"/"+item.Name && digestPattern.MatchString(item.Digest) {
-			if stale {
-				return "", asset{}, fmt.Errorf("GitHub 检查失败，旧缓存 %s：%s", saved.Local().Format("01-02 15:04"), release.Tag)
-			}
-			if saved.IsZero() {
-				saveReleaseCache(url, data)
-			}
-			item.CachedAt = saved
+		matched := name != "" && item.Name == name || pattern != nil && pattern.MatchString(item.Name)
+		url := "https://github.com/" + repo + "/releases/download/" + release.Tag + "/" + item.Name
+		if matched && assetNamePattern.MatchString(item.Name) && item.URL == url && digestPattern.MatchString(item.Digest) {
 			return strings.TrimPrefix(release.Tag, "v"), item, nil
 		}
 	}
-	discardReleaseCache(url, data, saved)
 	return "", asset{}, fmt.Errorf("发布缺少可验证的 %s", name)
 }
 

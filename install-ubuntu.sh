@@ -2,7 +2,7 @@
 # Interactive Ubuntu desktop setup. Run with POSIX sh.
 set -eu
 
-INSTALLER_VERSION=0.8.15
+INSTALLER_VERSION=0.8.16
 STATE="$HOME/.local/state/ubuntu-init"
 TMP=""
 PLAN_ONLY=0
@@ -153,7 +153,162 @@ PYVERS
   version_action "$uuid" "${versions%|*}" "${versions#*|}"
 )
 
+# Share the TUI's manifest and API cooldown. Package-specific checks still run
+# against the original GitHub release shape before any installation.
+github_release() (
+  error=$(python3 - "$1" "$2" "$TMP" <<'PYRELEASE'
+import json, os, re, subprocess, sys, tempfile, time
+from pathlib import Path
+
+url, output, tmp = sys.argv[1:]
+repo = url[len('https://api.github.com/repos/'):-len('/releases/latest')]
+cache = Path.home() / '.cache/envkit'
+manifest = cache / 'manifest.json'
+cooldown = cache / 'github-retry-at'
+snapshot = Path(tmp) / 'manifest.json'
+limit = 4 << 20
+
+def save(path, data):
+    try:
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
+            f.write(data)
+        os.replace(f.name, path)
+    except OSError:
+        return False
+    return True
+
+def fetch(target):
+    headers = Path(tmp) / 'release.headers'
+    body = Path(tmp) / 'release.body'
+    result = subprocess.run(['curl', '--silent', '--show-error', '--location',
+        '--connect-timeout', '5', '--max-time', '10' if target != url else '30',
+        '--max-filesize', str(limit), '--dump-header', str(headers),
+        '--output', str(body), '--write-out', '%{http_code}', target], stdout=subprocess.PIPE)
+    if result.returncode:
+        raise ValueError(f'curl {result.returncode}')
+    fields = {}
+    for line in headers.read_text(encoding='latin1').splitlines():
+        if line.startswith('HTTP/'):
+            fields.clear()
+        key, sep, value = line.partition(':')
+        if sep:
+            fields[key.lower()] = value.strip()
+    return result.stdout.decode(), fields, body.read_bytes()
+
+def packages(data):
+    doc = json.loads(data)
+    if not isinstance(doc, dict) or doc.get('schema') != 1 or not isinstance(doc.get('packages'), dict) or not doc['packages']:
+        raise ValueError('无效清单')
+    return doc['packages']
+
+def load():
+    try:
+        info = manifest.stat()
+        if info.st_size <= limit and 0 <= time.time() - info.st_mtime < 1800:
+            return packages(manifest.read_bytes())
+    except (OSError, ValueError):
+        pass
+    if snapshot.exists():
+        return packages(snapshot.read_bytes()) if snapshot.stat().st_size else {}
+    # An empty snapshot prevents repeated requests after a failed fetch.
+    snapshot.touch()
+    try:
+        code, _, data = fetch('https://raw.githubusercontent.com/Nyakooo/envkit-setup/envkit-manifest/manifest.json')
+        if code == '200':
+            items = packages(data)
+            if not all(valid_release(key, entry) for key, entry in items.items()) or not save(manifest, data):
+                snapshot.write_bytes(data)
+            return items
+    except (OSError, ValueError):
+        pass
+    return {}
+
+def valid_release(repo, entry):
+    if not isinstance(entry, dict) or type(entry.get('checked_at')) is not int:
+        return
+    item = entry.get('release')
+    if not isinstance(item, dict) or item.get('draft') or item.get('prerelease'):
+        return
+    tag = item.get('tag_name')
+    if not isinstance(tag, str) or not re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+', tag):
+        return
+    assets = item.get('assets')
+    if repo in ('nvm-sh/nvm', 'zed-industries/zed'):
+        return item
+    if not isinstance(assets, list) or not assets:
+        return
+    for asset in assets:
+        if not isinstance(asset, dict):
+            return
+        name = asset.get('name')
+        if not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9._+-]+', name):
+            return
+        if asset.get('browser_download_url') != f'https://github.com/{repo}/releases/download/{tag}/{name}':
+            return
+        if not re.fullmatch(r'sha256:[0-9a-f]{64}', str(asset.get('digest'))):
+            return
+    return item
+
+def number(value):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return 0
+
+def blocked(until):
+    raise ValueError('GitHub API 限流，预计恢复时间 ' + time.strftime('%m-%d %H:%M:%S', time.localtime(until)))
+
+def upstream():
+    for marker in (cooldown, Path(tmp) / 'github-retry-at'):
+        try:
+            until = number(marker.read_text())
+        except OSError:
+            continue
+        if until > time.time():
+            blocked(until)
+    status, h, data = fetch(url)
+    now = int(time.time())
+    retry = number(h.get('retry-after'))
+    if not retry and h.get('retry-after'):
+        from email.utils import parsedate_to_datetime
+        try:
+            retry = max(0, int(parsedate_to_datetime(h['retry-after']).timestamp()) - now)
+        except (TypeError, ValueError):
+            pass
+    exhausted = h.get('x-ratelimit-remaining') == '0'
+    limited = status == '429' or (status == '403' and
+        (retry or exhausted or b'rate limit' in data.lower()))
+    if limited or (exhausted and status == '200'):
+        until = max(now + retry, number(h.get('x-ratelimit-reset')) if exhausted else 0)
+        if until <= now:
+            until = now + 60
+        stamp = str(until).encode()
+        if not save(cooldown, stamp):
+            save(Path(tmp) / 'github-retry-at', stamp)
+        if limited:
+            blocked(until)
+    if status != '200':
+        raise ValueError('GitHub API HTTP ' + status)
+    return json.loads(data)
+
+try:
+    entry = load().get(repo)
+    release = valid_release(repo, entry)
+    if not release or not 0 <= time.time() - entry['checked_at'] < 10800:
+        release = upstream()
+    Path(output).write_text(json.dumps(release))
+except (OSError, ValueError, OverflowError) as exc:
+    print(f'{repo} 版本查询失败（{exc}）')
+    sys.exit(1)
+PYRELEASE
+  ) || { step_failure "$error" '检查上游仓库和网络，若有恢复时间请在该时间后重试'; return 1; }
+)
+
 download() {
+  case "$1" in
+    https://api.github.com/repos/*/releases/latest) github_release "$1" "$2"; return $? ;;
+  esac
   curl --fail --silent --show-error --location --connect-timeout 8 --max-time "${3:-60}" \
     --retry 2 --retry-delay 2 ${4:+"$4"} "$1" --output "$2" || {
     download_rc=$?
@@ -554,16 +709,29 @@ PYSYSTEM
 latest_asset() {
   repo=$1; regex=$2; json="$TMP/release.json"
   download "https://api.github.com/repos/$repo/releases/latest" "$json" || return 1
-  python3 - "$json" "$regex" <<'PY'
+  python3 - "$json" "$regex" "$repo" > "$TMP/release-asset" <<'PY' || return 1
 import json, re, sys
 with open(sys.argv[1], encoding="utf-8") as f: release = json.load(f)
 pattern = re.compile(sys.argv[2])
+tag = release.get('tag_name', '')
+if release.get('draft') or release.get('prerelease') or not re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+', tag):
+    raise SystemExit('GitHub 正式版版本号无效')
 for asset in release.get("assets", []):
-    if pattern.search(asset.get("name", "")):
-        print(asset["browser_download_url"])
+    name = asset.get('name', '')
+    if pattern.search(name):
+        url = f'https://github.com/{sys.argv[3]}/releases/download/{tag}/{name}'
+        digest = asset.get('digest') or ''
+        if not re.fullmatch(r'[A-Za-z0-9._+-]+', name) or asset.get('browser_download_url') != url:
+            raise SystemExit('GitHub 安装包地址无效')
+        if not re.fullmatch(r'sha256:[a-f0-9]{64}', digest):
+            raise SystemExit('GitHub 安装包缺少有效的 SHA-256')
+        print(url)
+        print(digest[7:])
         raise SystemExit(0)
 raise SystemExit(1)
 PY
+  url=$(sed -n '1p' "$TMP/release-asset")
+  digest=$(sed -n '2p' "$TMP/release-asset")
 }
 
 # Probe only the deb control header, never the complete payload before consent.
@@ -694,9 +862,9 @@ PYCLEANPROXY
 flclash() {
   [ "$ARCH" = amd64 ] || { warn 'FlClash 没有匹配的 amd64 包，跳过。'; return 1; }
   say '获取 FlClash 最新正式版'
-  url=$(latest_asset chen08209/FlClash 'linux-amd64\.deb$') || return 1
+  latest_asset concord-net/FlClash 'linux-amd64\.deb$' || return 1
   deb="$TMP/flclash.deb"
-  remote_deb_install FlClash flclash "$url" "$deb" || return 1
+  remote_deb_install FlClash flclash "$url" "$deb" "$digest" || return 1
   flclash_autostart || return 1
   printf 'FlClash 已安装。退出脚本后打开 FlClash，导入订阅并启动核心，选择规则模式和系统代理，保持 TUN 关闭。\n'
 
@@ -1456,8 +1624,8 @@ localsend() {
     amd64) pattern='linux-x86-64\.deb$' ;;
     arm64) pattern='linux-(aarch64|arm-?64)\.deb$' ;;
   esac
-  url=$(latest_asset localsend/localsend "$pattern") || return 1
-  remote_deb_install LocalSend localsend "$url" "$TMP/localsend.deb"
+  latest_asset localsend/localsend "$pattern" || return 1
+  remote_deb_install LocalSend localsend "$url" "$TMP/localsend.deb" "$digest"
 }
 
 zed_editor() (

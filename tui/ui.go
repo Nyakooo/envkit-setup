@@ -28,7 +28,7 @@ type queueClosed struct{}
 type authorizationDone struct{ err error }
 
 type model struct {
-	ctx                            context.Context
+	ctx, scanCtx                   context.Context
 	home, ubuntu                   string
 	width, height, cursor, offset  int
 	remaining, frame               int
@@ -78,6 +78,7 @@ func (m *model) scan() tea.Cmd {
 	}
 	m.rows = make([]result, len(catalog))
 	m.remaining = len(catalog)
+	m.scanCtx = withManifest(m.ctx, m.forceRefresh, m.ubuntu)
 	m.checks = make(chan int, len(catalog))
 	for i := range catalog {
 		m.checks <- i
@@ -94,7 +95,7 @@ func (m *model) checkNext() tea.Cmd {
 	select {
 	case i, ok := <-m.checks:
 		if ok {
-			ctx := context.WithValue(m.ctx, forceReleaseRefresh{}, m.forceRefresh)
+			ctx := m.scanCtx
 			return func() tea.Msg { return checked{i, check(ctx, catalog[i], m.home, m.ubuntu)} }
 		}
 	default:
