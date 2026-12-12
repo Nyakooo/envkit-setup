@@ -51,23 +51,23 @@
       }
     },
     "Nyakooo/envkit-setup": {
-      "checked_at": 1797049494,
+      "checked_at": 1797049544,
       "release": {
         "assets": [
           {
-            "browser_download_url": "https://github.com/Nyakooo/envkit-setup/releases/download/v0.8.15/envkit-linux-amd64",
-            "digest": "sha256:7f1f50327db2fe7d0d882bba1f40eb0b151777aa1e8279d113d40da41e50f1d8",
+            "browser_download_url": "https://github.com/Nyakooo/envkit-setup/releases/download/v0.8.16/envkit-linux-amd64",
+            "digest": "sha256:f871b00f101eeba56d600e34dae03ac3ae7f680011d745828215c8d3951fdb67",
             "name": "envkit-linux-amd64"
           },
           {
-            "browser_download_url": "https://github.com/Nyakooo/envkit-setup/releases/download/v0.8.15/envkit-linux-arm64",
-            "digest": "sha256:83a444ffbd49f2e7d5de3662dfe2f78e0d65eaad52b4f4843943eaf9f6dda434",
+            "browser_download_url": "https://github.com/Nyakooo/envkit-setup/releases/download/v0.8.16/envkit-linux-arm64",
+            "digest": "sha256:8a0851928d030f9d9617cf5d3b2f71e5f1dbf31c653f0510b50c76fe2467b5aa",
             "name": "envkit-linux-arm64"
           }
         ],
         "draft": false,
         "prerelease": false,
-        "tag_name": "v0.8.15"
+        "tag_name": "v0.8.16"
       }
     },
     "Nyakooo/sysbar": {
