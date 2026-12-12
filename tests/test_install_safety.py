@@ -29,7 +29,9 @@ trap - EXIT
 TMP="$ROOT/tmp"; STATE="$ROOT/state"; ARCH=amd64; CODENAME=noble
 sudo() { "$@"; }
 ''' + body
-        result = subprocess.run(['sh', '-c', code], env=self.env, input=answer,
+        script = self.root / 'fixture.sh'
+        script.write_text(code)
+        result = subprocess.run(['sh', str(script)], env=self.env, input=answer,
                                 text=True, capture_output=True, timeout=20)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return result
@@ -61,6 +63,24 @@ set_mirror
                 self.assertIn('/' + path + '\n', source)
                 self.assertIn('noble-security', source)
 
+    def test_parallel_mirrors_wait_for_all_and_ignore_failed_probes(self):
+        self.shell("""
+mirror_probe() {
+  case "$1" in
+    *tuna*) touch "$TMP/tuna"; return 1 ;;
+    *ustc*) touch "$TMP/ustc" ;;
+    *) touch "$TMP/aliyun"; return 1 ;;
+  esac
+  for i in $(seq 1 50); do
+    if [ -f "$TMP/tuna" ] && [ -f "$TMP/aliyun" ]; then return 0; fi
+    sleep 0.02
+  done
+  return 1
+}
+set_mirror
+""")
+        self.assertIn('mirrors.ustc.edu.cn', (self.root / 'apt/sources.list.d/ubuntu.sources').read_text())
+
     def test_mirror_probe_checks_all_pockets_for_target_architecture(self):
         self.shell('''
 ARCH=arm64
@@ -71,6 +91,24 @@ if mirror_probe https://mirror.example/ubuntu-ports; then exit 99; fi
         self.assertEqual(len(requests), 3)
         for pocket in ('noble', 'noble-updates', 'noble-security'):
             self.assertTrue(any(f'/dists/{pocket}/main/binary-arm64/Packages.xz' in x for x in requests))
+
+    def test_zsh_environment_keeps_literal_values_and_only_imports_allowed_names(self):
+        (self.root / 'home/.zshrc').write_text("""export NVM_DIR='a=b $(touch bad)
+line two
+'
+export NVM_BIN=''
+export ENVKIT_UNRELATED=ignored
+""")
+        self.shell("""
+cd "$ROOT"
+refresh_zsh_env
+test "$NVM_DIR" = 'a=b $(touch bad)
+line two
+'
+test "$NVM_BIN" = ''
+test -z "${ENVKIT_UNRELATED+x}"
+test ! -e bad
+""")
 
     def test_verified_proxy_survives_user_zsh_config_without_changing_it(self):
         zrc = self.root / 'home/.zshrc'
@@ -155,6 +193,25 @@ apt_raw() {
         self.shell(self.docker_stubs() + 'docker_packages ""\n', 'n\n' * 5)
         self.assertFalse((self.root / 'apt-commands').exists())
         self.assertFalse((self.root / 'replaced').exists())
+
+    def test_lock_blocks_second_run_and_releases_on_exit(self):
+        self.shell("""
+acquire_lock
+if (acquire_lock) 2>/dev/null; then exit 99; fi
+""")
+        self.shell("acquire_lock")
+
+    def test_swap_persist_separates_unterminated_line_and_checks_write(self):
+        stubs = self.prepare_swap()
+        fstab = self.root / 'fstab'
+        fstab.write_text('# comment')
+        self.shell(stubs + 'swap_persist; swap_persist')
+        self.assertEqual(fstab.read_text(), f'# comment\n{self.root}/swapfile none swap sw 0 0\n')
+        fstab.write_text('')
+        self.shell(stubs + """
+tee() { cat >/dev/null; }
+if swap_persist; then exit 99; fi
+""")
 
     def prepare_swap(self):
         self.source = re.sub(r'/swapfile(?![\w-])', str(self.root / 'swapfile'), self.source)

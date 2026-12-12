@@ -20,6 +20,7 @@ class VersionChecks(unittest.TestCase):
         self.run_shell('''
 HOME="$TMP/home"; mkdir -p "$HOME/.ssh"
 git() { :; }
+REAL_KEYGEN=$(command -v ssh-keygen); export REAL_KEYGEN
 mkdir -p "$TMP/bin"
 PATH="$TMP/bin:$PATH"; export HOME PATH
 cat > "$TMP/bin/ssh-keygen" <<'KEYGEN'
@@ -27,16 +28,51 @@ cat > "$TMP/bin/ssh-keygen" <<'KEYGEN'
   [ "$*" = '-t ed25519 -C user@example.com' ] || exit 1
   IFS= read -r answer
   [ "$answer" = interactive ] || exit 1
-  touch "$HOME/.ssh/id_ed25519" "$HOME/.ssh/id_ed25519.pub"
+  "$REAL_KEYGEN" -q -t ed25519 -N passphrase -f "$HOME/.ssh/id_ed25519"
 KEYGEN
 chmod +x "$TMP/bin/ssh-keygen"
 git_ssh_key_setup
-printf '#!/bin/sh\\nexit 99\\n' > "$TMP/bin/ssh-keygen"
+PATH=${PATH#*:}
 git_ssh_key_setup
-rm "$HOME/.ssh/id_ed25519" "$HOME/.ssh/id_ed25519.pub"
-touch "$HOME/.ssh/id_rsa"
+mv "$HOME/.ssh/id_ed25519" "$HOME/.ssh/id_custom"
 git_ssh_key_setup
 ''', '\n   \nTest User\n\n   \nuser@example.com\ninteractive\nTest User\nuser@example.com\nTest User\nuser@example.com\n')
+
+    def test_ssh_orphan_or_invalid_default_key_is_preserved_and_reported(self):
+        for filename in ('id_ed25519.pub', 'id_ed25519'):
+            with self.subTest(filename=filename):
+                output = self.run_shell('''
+HOME="$TMP/home"; mkdir -p "$HOME/.ssh"
+git() { echo configured; }
+key="$HOME/.ssh/''' + filename + '''"
+printf original > "$key"
+if git_ssh_key_setup; then exit 99; fi
+[ "$(cat "$key")" = original ]
+''')
+                self.assertIn('默认密钥路径已占用', output)
+
+    def test_corrupt_private_key_cannot_pass_via_sibling_public_key(self):
+        self.run_shell("""
+HOME="$TMP/home"; mkdir -p "$HOME/.ssh"
+git() { echo configured; }
+key="$HOME/.ssh/id_ed25519"
+ssh-keygen -q -t ed25519 -N '' -f "$key"
+echo '-----BEGIN OPENSSH PRIVATE KEY-----' > "$key"
+if git_ssh_key_setup; then exit 99; fi
+""")
+
+    def test_ssh_backup_files_do_not_skip_generation(self):
+        self.run_shell('''
+HOME="$TMP/home"; mkdir -p "$HOME/.ssh" "$TMP/bin"
+git() { echo configured; }
+ssh-keygen -q -t ed25519 -N '' -f "$HOME/.ssh/id_rsa.old"
+touch "$HOME/.ssh/id_backup"
+printf '#!/bin/sh\n[ "$1" = -t ] && touch "$HOME/generated"\n' > "$TMP/bin/ssh-keygen"
+chmod +x "$TMP/bin/ssh-keygen"
+PATH="$TMP/bin:$PATH"; export HOME PATH
+git_ssh_key_setup
+test -f "$HOME/generated"
+''')
 
     def test_git_ssh_key_custom_email(self):
         output = self.run_shell('''
@@ -95,11 +131,12 @@ export HOME GIT_CONFIG_GLOBAL="$TMP/gitconfig" GIT_CONFIG_NOSYSTEM=1
 ''' + ("git config --global user.name 'Existing User'\n" if existing != 'email' else '')
                     + ("git config --global user.email existing@example.com\n" if existing != 'name' else '') + '''
 cp "$GIT_CONFIG_GLOBAL" "$TMP/before"
-printf original > "$HOME/.ssh/id_ed25519"
+ssh-keygen -q -t ed25519 -N '' -f "$HOME/.ssh/id_ed25519"
+cp "$HOME/.ssh/id_ed25519" "$TMP/original"
 git_ssh_key_setup
 [ "$(git config --global user.name)" = 'Existing User' ]
 [ "$(git config --global user.email)" = existing@example.com ]
-[ "$(cat "$HOME/.ssh/id_ed25519")" = original ]
+cmp "$HOME/.ssh/id_ed25519" "$TMP/original"
 ''' + ('cmp "$GIT_CONFIG_GLOBAL" "$TMP/before"\n' if existing == 'both' else ''), answer)
                 self.assertEqual('请输入 Git 用户名' in output, existing == 'email')
                 self.assertEqual('请输入 Git 邮箱' in output, existing == 'name')

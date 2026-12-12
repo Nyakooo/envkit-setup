@@ -2,7 +2,7 @@
 # Interactive Ubuntu desktop setup. Run with POSIX sh.
 set -eu
 
-INSTALLER_VERSION=0.8.12
+INSTALLER_VERSION=0.8.15
 STATE="$HOME/.local/state/ubuntu-init"
 TMP=""
 PLAN_ONLY=0
@@ -34,14 +34,14 @@ confirm_update() {
 version_action() (
   label=$1; installed=$2; available=$3
   if [ -z "$available" ] || [ "$available" = '(none)' ]; then
-    warn "$label：无法获取最新版本，跳过并报告失败。"; return 2
+    step_failure "$label：无法获取最新版本" "检查软件源、网络连接和可用版本"; return 2
   fi
   if [ -z "$installed" ]; then
     say "$label：尚未安装，自动安装 $available"; record_step_event change; record_step_event "install	$label：$available"; return 0
   fi
   if ! dpkg --validate-version "$installed" >/dev/null 2>&1 ||
      ! dpkg --validate-version "$available" >/dev/null 2>&1; then
-    warn "$label：版本格式无法比较（$installed / $available），保留现有安装。"; return 2
+    step_failure "$label：版本格式无法比较（$installed / $available）" "保留现有安装，请核对版本信息"; return 2
   fi
   if dpkg --compare-versions "$installed" ge "$available"; then
     say "$label：本地 $installed 已是最新版或更新，跳过。"; record_step_event skip; return 1
@@ -91,6 +91,7 @@ apt() (
   set --
   while IFS= read -r argument; do set -- "$@" "$argument"; done < "$selected"
   if [ "$#" -eq 0 ]; then rm -f "$selected" "$protected"; return 0; fi
+  selected_count=$#
   while IFS= read -r argument; do set -- "$@" "$argument"; done < "$protected"
   rm -f "$selected" "$protected"
   # Docker migration: let one solver transaction replace conflicting packages.
@@ -99,7 +100,11 @@ apt() (
   if [ "${APT_PREFETCH:-no}" = yes ]; then
     apt_raw install --download-only -y --no-install-recommends "$@" || return 1
   fi
-  apt_raw install -y --no-install-recommends "$@"
+  apt_raw install -y --no-install-recommends "$@" || {
+    step_failure 'APT 安装失败' '检查上方依赖冲突、软件源和锁占用信息'
+    return 1
+  }
+  record_step_event "completed $selected_count"
 )
 
 # Read the numeric version from a program's ordinary --version output.
@@ -150,7 +155,18 @@ PYVERS
 
 download() {
   curl --fail --silent --show-error --location --connect-timeout 8 --max-time "${3:-60}" \
-    --retry 2 --retry-delay 2 ${4:+"$4"} "$1" --output "$2"
+    --retry 2 --retry-delay 2 ${4:+"$4"} "$1" --output "$2" || {
+    download_rc=$?
+    case "$download_rc" in
+      28) reason=下载超时 ;;
+      6) reason=域名解析失败 ;;
+      22) reason=服务器返回错误 ;;
+      23) reason=下载文件写入失败 ;;
+      *) reason=下载失败 ;;
+    esac
+    step_failure "$reason（curl $download_rc）" '检查上方 curl 输出、网络代理和下载目录权限'
+    return "$download_rc"
+  }
 }
 
 git_clone() {
@@ -250,7 +266,7 @@ run_step() {
   export STEP_EVENTS
   step_progress running "$step_title"
   say "正在执行：$step_title"
-  if "$@"; then
+  if "$@" 9>&-; then
     if grep -q '^change$' "$STEP_EVENTS" || ! grep -q '^skip$' "$STEP_EVENTS"; then
       step_status=success; printf '[成功] %s\n' "$step_title"
     else
@@ -274,9 +290,13 @@ run_step() {
 $(sed -n 's/^reason	//p' "$STEP_EVENTS")
 EOF
   fi
-  if [ "$step_status" = success ] && [ -n "${RUN_RESULTS:-}" ]; then
-    # Only completed steps contribute installation/update details.
-    sed -n '/^install	/p; /^update	/p' "$STEP_EVENTS" >> "$RUN_RESULTS"
+  if [ -n "${RUN_RESULTS:-}" ]; then
+    # A version decision becomes reportable only after the installation succeeds.
+    awk -v status="$step_status" '
+      /^(install|update)\t/ {items[++n]=$0}
+      $1=="completed" {for(i=0;i<(NF==2 ? $2 : 1);i++) done[n-i]=1}
+      END {for(i=1;i<=n;i++) if(status=="success" || done[i]) print items[i]}
+    ' "$STEP_EVENTS" >> "$RUN_RESULTS"
   fi
   step_progress "$step_status" "$step_title"
   rm -f "$STEP_EVENTS"
@@ -286,6 +306,12 @@ EOF
 
 optional() {
   run_step "$@" || warn '其余独立步骤继续；失败项目将在最后汇总。'
+}
+
+acquire_lock() {
+  mkdir -p "$STATE" || return 1
+  exec 9< "$STATE"
+  flock -n 9 || die '无法获取初始化锁，请检查 flock 或等待当前用户的初始化完成。'
 }
 
 preflight() {
@@ -309,9 +335,9 @@ preflight() {
   command -v python3 >/dev/null 2>&1 || die '系统缺少 python3，无法安全解析发布信息。'
   command -v sudo >/dev/null 2>&1 || die '系统缺少 sudo。'
   [ -t 0 ] || die '安装器需要交互式终端，请在桌面终端运行。'
+  acquire_lock || die "无法创建初始化状态目录。"
   sudo -v || die '无法取得 sudo 权限。'
   TMP=$(mktemp -d "${TMPDIR:-/tmp}/ubuntu-init.XXXXXX")
-  mkdir -p "$STATE"
   detect_desktop
   printf 'Ubuntu %s (%s), 桌面 %s, 会话 %s\n' "$VERSION_ID" "$ARCH" "$DESKTOP" "$SESSION_TYPE"
 }
@@ -341,7 +367,7 @@ mirror_probe() {
   [ "$result" -eq 0 ]
 }
 
-set_mirror() {
+set_mirror() (
   case "$ARCH" in
     amd64)
       mirror_path=ubuntu
@@ -354,16 +380,24 @@ set_mirror() {
     *) warn "没有匹配架构 $ARCH 的 Ubuntu 软件源。"; return 1 ;;
   esac
   candidates="https://mirrors.tuna.tsinghua.edu.cn/$mirror_path https://mirrors.ustc.edu.cn/$mirror_path https://mirrors.aliyun.com/$mirror_path"
-  best=''; best_seconds=''
+  best=''; best_ns=''
   say '并行探测每个镜像的发行版、更新和安全仓库（每个候选约 6 秒上限）'
+  probes=$(mktemp -d "$TMP/mirrors.XXXXXX") || return 1
   for uri in $candidates; do
-    start=$(date +%s%N)
-    if mirror_probe "$uri"; then
-      finish=$(date +%s%N)
-      elapsed=$(awk -v a="$start" -v b="$finish" 'BEGIN { printf "%.3f", (b-a)/1000000000 }')
-      printf '可用：%s，探测 %ss\n' "$uri" "$elapsed"
-      faster=$(awk -v a="$elapsed" -v b="${best_seconds:-999999}" 'BEGIN { print (a < b) ? 1 : 0 }')
-      if [ -z "$best" ] || [ "$faster" = 1 ]; then best=$uri; best_seconds=$elapsed; fi
+    host=${uri%/*}
+    (
+      start=$(date +%s%N)
+      mirror_probe "$uri" || exit 1
+      echo "$(( $(date +%s%N) - start ))" > "$probes/${host##*/}"
+    ) &
+  done
+  wait
+  for uri in $candidates; do
+    host=${uri%/*}
+    if [ -s "$probes/${host##*/}" ]; then
+      elapsed=$(cat "$probes/${host##*/}")
+      printf '可用：%s，探测 %sms\n' "$uri" "$((elapsed / 1000000))"
+      if [ -z "$best" ] || [ "$elapsed" -lt "$best_ns" ]; then best=$uri; best_ns=$elapsed; fi
     else
       printf '不可用或超时：%s\n' "$uri"
     fi
@@ -371,16 +405,23 @@ set_mirror() {
   source=/etc/apt/sources.list.d/ubuntu.sources
   backup="$STATE/ubuntu.sources.original"
   if [ ! -e "$STATE/source-configured" ]; then
-    if [ -f "$source" ]; then
-      sudo cp -a "$source" "$backup" || return 1
-    else
-      : > "$STATE/no-original-source" || return 1
+    if [ ! -e "$backup" ] && [ ! -e "$STATE/no-original-source" ]; then
+      if [ -f "$source" ]; then
+        snapshot=$(mktemp "$STATE/.ubuntu.sources.XXXXXX") || return 1
+        trap 'rm -f "$snapshot"' EXIT
+        sudo cat "$source" > "$snapshot" && mv -T "$snapshot" "$backup" || return 1
+        trap - EXIT
+      else
+        : > "$STATE/no-original-source" || return 1
+      fi
     fi
     printf '%s\n' "$source" > "$STATE/source-path" || return 1
   fi
+  staged=$(sudo mktemp "$source.XXXXXX") || return 1
+  trap 'sudo rm -f "$staged"' EXIT
   if [ -z "$best" ]; then
     warn '国内镜像探测失败，写入 Ubuntu 官方主源和安全源。'
-    sudo tee "$source" >/dev/null <<EOF || return 1
+    sudo tee "$staged" >/dev/null <<EOF || return 1
 Types: deb
 URIs: $official_main
 Suites: $CODENAME $CODENAME-updates $CODENAME-backports
@@ -395,7 +436,7 @@ Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
 EOF
   else
     printf '选择镜像：%s\n' "$best"
-    sudo tee "$source" >/dev/null <<EOF || return 1
+    sudo tee "$staged" >/dev/null <<EOF || return 1
 Types: deb
 URIs: $best
 Suites: $CODENAME $CODENAME-updates $CODENAME-backports $CODENAME-security
@@ -403,8 +444,10 @@ Components: main restricted universe multiverse
 Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
 EOF
   fi
+  sudo chmod 644 "$staged" && sudo mv -T "$staged" "$source" || return 1
+  trap - EXIT
   : > "$STATE/source-configured"
-}
+)
 
 github_hosts() {
   say '下载 GitHub520 最新 hosts（HTTPS，最长 60 秒/次）'
@@ -523,15 +566,6 @@ raise SystemExit(1)
 PY
 }
 
-install_deb() {
-  deb=$1
-  sudo dpkg-deb --info "$deb" >/dev/null || return 1
-  package=$(dpkg-deb -f "$deb" Package 2>/dev/null || printf unknown)
-  package_version=$(dpkg-deb -f "$deb" Version 2>/dev/null || printf unknown)
-  apt install -y --no-install-recommends "$deb" || return 1
-  printf '%s %s\n' "$package" "$(installed_package_version "$package")" >> "$STATE/versions.log"
-}
-
 # Probe only the deb control header, never the complete payload before consent.
 remote_deb_install() (
   label=$1; package=$2; url=$3; target=$4; digest=${5:-}
@@ -562,6 +596,7 @@ remote_deb_install() (
   apt_raw install -y --no-install-recommends "$target" || return 1
   actual=$(installed_package_version "$package")
   [ "$actual" = "$latest" ] || { warn "$label：安装后版本验证失败。"; return 1; }
+  record_step_event completed
   printf '%s %s\n' "$package" "$actual" >> "$STATE/versions.log"
 )
 
@@ -599,24 +634,27 @@ refresh_zsh_env() {
   refresh_zrc="${ZDOTDIR:-$HOME}/.zshrc"
   [ -r "$refresh_zrc" ] || { say '尚无 .zshrc，待官方 Oh My Zsh 安装器创建后加载。'; return 0; }
   say "自动 source $refresh_zrc，并同步后续安装所需环境"
-  # zsh syntax cannot be sourced by POSIX sh. Load with zsh and transfer only
-  # known environment variables through JSON, never evaluate generated shell code.
+  # Each allowed value ends with a sentinel to preserve trailing newlines.
+  env_dir=$(mktemp -d "$TMP/zsh-env.XXXXXX") || return 1
+  env_keys='PATH NVM_DIR NVM_BIN NVM_INC http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY no_proxy NO_PROXY'
   DISABLE_AUTO_UPDATE=true zsh -d -f -i +m -c '
     zstyle ":omz:update" mode disabled
     source "$1" || exit 1
     umask 077
-    /usr/bin/python3 - "$2" <<"PYENV"
-import json, os, sys
+    /usr/bin/python3 - "${@:2}" <<"PYENV"
+import os, sys
 from pathlib import Path
-names = ("PATH", "NVM_DIR", "NVM_BIN", "NVM_INC", "http_proxy", "https_proxy", "all_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "no_proxy", "NO_PROXY")
-Path(sys.argv[1]).write_text(json.dumps({key: os.environ[key] for key in names if key in os.environ}))
+for key in sys.argv[2:]:
+    if key in os.environ:
+        (Path(sys.argv[1]) / key).write_bytes(os.environb[key.encode()] + b".")
 PYENV
-  ' ubuntu-init "$refresh_zrc" "$TMP/zsh-environment.json" </dev/null || return 1
-  for env_name in PATH NVM_DIR NVM_BIN NVM_INC http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY no_proxy NO_PROXY; do
-    if /usr/bin/python3 -c 'import json,sys; raise SystemExit(sys.argv[2] not in json.load(open(sys.argv[1])))' "$TMP/zsh-environment.json" "$env_name"; then
-      env_value=$(/usr/bin/python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]], end="")' "$TMP/zsh-environment.json" "$env_name") || return 1
-      export "$env_name=$env_value"
+  ' ubuntu-init "$refresh_zrc" "$env_dir" $env_keys </dev/null || return 1
+  for env_name in $env_keys; do
+    [ -f "$env_dir/$env_name" ] || continue
+    if IFS= read -r env_value < "$env_dir/$env_name"; then
+      env_value=$(/bin/cat "$env_dir/$env_name") || return 1
     fi
+    export "$env_name=${env_value%?}"
   done
   # User shell settings may contain a stale proxy; the verified port wins for
   # this installation only, without editing unrelated user configuration.
@@ -666,8 +704,23 @@ flclash() {
 
 configure_proxy() {
   printf '请先启动你当前使用的代理工具（FlClash、Termihomo 或其他兼容工具）。\n'
+  proxy_repaired=no
+  if [ -f "$STATE/proxy-tool" ]; then
+    case "$(cat "$STATE/proxy-tool")" in
+      FlClash) [ -n "$(installed_package_version flclash)" ] || warn '未检测到已安装的 FlClash。' ;;
+      Termihomo) [ -x "$HOME/.local/bin/termihomo" ] || command -v termihomo >/dev/null || warn '未找到 Termihomo。' ;;
+    esac
+  fi
+  printf '输入 r 重新选择并安装代理工具，或直接输入端口继续。\n'
   printf '请输入当前本地 HTTP/混合代理端口（127.0.0.1，默认 7890）：\n> '
   IFS= read -r input || { step_failure '未读取到代理端口' '输入 HTTP/混合代理端口后按回车。'; return 1; }
+  case "$input" in
+    r|R)
+      proxy_setup || return 1
+      proxy_repaired=yes
+      printf '请配置并启动代理，然后再次运行 Ubuntu 初始化。\n'
+      return 0 ;;
+  esac
   candidate_port=${input:-7890}
   case "$candidate_port" in *[!0-9]*|'') step_failure '代理端口必须是数字' '输入 1–65535 之间的端口。'; return 1 ;; esac
   [ "$candidate_port" -ge 1 ] && [ "$candidate_port" -le 65535 ] || { step_failure '代理端口超出范围' '输入 1–65535 之间的端口。'; return 1; }
@@ -869,6 +922,7 @@ PYEXTRACT
   [ "$actual" = "$latest" ] || { warn "$label 安装包版本不匹配。"; return 1; }
   mkdir -p "$HOME/.local/bin" || return 1
   install -m 0755 "$TMP/$tool" "$target" || return 1
+  record_step_event completed
   "$finish" || return 1
   printf '%s %s 已安装。\n' "$label" "$latest"
 )
@@ -915,6 +969,7 @@ PY
     installer="$TMP/nvm-install.sh"
     download "https://raw.githubusercontent.com/nvm-sh/nvm/$version/install.sh" "$installer" || return 1
     PROFILE="${ZDOTDIR:-$HOME}/.zshrc" bash "$installer" || return 1
+    record_step_event completed
     refresh_zsh_env || return 1
   else
     rc=$?; [ "$rc" -eq 1 ] || return 1
@@ -926,6 +981,7 @@ PY
   case "$current_node" in v*) current_node=${current_node#v} ;; *) current_node='' ;; esac
   if version_action 'Node.js LTS' "$current_node" "${latest_node#v}"; then
     bash -c '. "$NVM_DIR/nvm.sh" && nvm install "$1" && nvm alias default "$1"' sh "$latest_node" || return 1
+    record_step_event completed
   else
     rc=$?; [ "$rc" -eq 1 ] || return 1
   fi
@@ -935,6 +991,7 @@ PY
     current_tool=$(bash -c '. "$NVM_DIR/nvm.sh" --no-use && nvm use --silent default && npm list -g --depth=0 --json' | python3 -c 'import json,sys; print(json.load(sys.stdin).get("dependencies", {}).get(sys.argv[1], {}).get("version", ""))' "$tool") || return 1
     if version_action "$tool" "$current_tool" "$latest_tool"; then
       bash -c '. "$NVM_DIR/nvm.sh" --no-use && nvm use --silent default && npm_config_fetch_timeout=60000 npm_config_fetch_retries=2 npm install -g "$1@$2"' sh "$tool" "$latest_tool" || return 1
+      record_step_event completed
     else
       rc=$?; [ "$rc" -eq 1 ] || return 1
     fi
@@ -1453,6 +1510,7 @@ PYZED
   [ "$actual" = "$available" ] || {
     step_failure "Zed 安装后版本验证失败（预期 $available，实际 ${actual:-无法读取}）" '运行 ~/.local/bin/zed --version 查看错误'; return 1;
   }
+  record_step_event completed
   [ -f "$HOME/.local/share/applications/dev.zed.Zed.desktop" ] || {
     step_failure 'Zed 应用菜单文件缺失' '检查 ~/.local/share/applications 的写入权限后重跑'; return 1;
   }
@@ -2440,7 +2498,11 @@ swap_persist() {
   # Treat an unreadable fstab as an error, not as a missing entry.
   sudo cat /etc/fstab > "$TMP/swap-fstab" || return 1
   if ! grep -Eq '^[[:space:]]*/swapfile[[:space:]]+[^[:space:]]+[[:space:]]+swap[[:space:]]' "$TMP/swap-fstab"; then
-    printf '%s\n' '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab >/dev/null || return 1
+    {
+      if [ -n "$(tail -c 1 "$TMP/swap-fstab")" ]; then printf '\n'; fi
+      printf '%s\n' '/swapfile none swap sw 0 0'
+    } | sudo tee -a /etc/fstab >/dev/null || return 1
+    sudo grep -Fxq '/swapfile none swap sw 0 0' /etc/fstab || return 1
     record_step_event change
   else
     record_step_event skip
@@ -2600,14 +2662,24 @@ git_ssh_key_setup() (
       git config --global user.email "$ssh_email" || return 1
       record_step_event change ;;
   esac
+  command -v ssh-keygen >/dev/null 2>&1 || { warn '缺少 ssh-keygen，请安装 openssh-client 后重试。'; return 1; }
   for key in "$HOME"/.ssh/id_*; do
-    if [ -f "$key" ]; then
+    case "$key" in *.pub|*.old|*.bak|*.backup|*~|*/id_backup) continue ;; esac
+    [ -f "$key" ] || continue
+    # Passing the filename lets ssh-keygen fall back to a sibling .pub file.
+    if head -n 1 "$key" | grep -Eq '^-----BEGIN ([A-Z0-9]+ )?PRIVATE KEY-----$' &&
+       ssh-keygen -lf /dev/stdin < "$key" >/dev/null 2>&1; then
       say "检测到已有 SSH 密钥文件：$key；跳过生成，保留原文件。"
       record_step_event skip
       return 0
     fi
   done
-  command -v ssh-keygen >/dev/null 2>&1 || { warn '缺少 ssh-keygen，请安装 openssh-client 后重试。'; return 1; }
+  for key in "$HOME/.ssh/id_ed25519" "$HOME/.ssh/id_ed25519.pub"; do
+    if [ -e "$key" ] || [ -L "$key" ]; then
+      step_failure "默认密钥路径已占用：$key，未找到可识别的 SSH 私钥" '请先检查并备份现有文件，恢复私钥或移走残留文件后重试。'
+      return 1
+    fi
+  done
   printf '%s\n' '即将在当前终端生成 SSH 公钥和私钥，请自行输入保存位置和密码（可按回车使用默认值）：'
   printf 'ssh-keygen -t ed25519 -C "%s"\n' "$ssh_email"
   ssh-keygen -t ed25519 -C "$ssh_email" || return 1
@@ -2636,6 +2708,7 @@ enter_configured_zsh() {
   command -v zsh >/dev/null 2>&1 || return 1
   [ -r "${ZDOTDIR:-$HOME}/.zshrc" ] || return 1
   printf '\n安装结束，自动进入已加载配置的 Zsh，可直接使用 ra、ter 和 tick。\n'
+  exec 9>&-
   cleanup
   TMP=""
   if [ "${DOCKER_GROUP_REFRESH:-no}" = yes ]; then
@@ -2668,6 +2741,11 @@ initialization_steps() {
   # The saved tool records first-stage installation, not the currently running proxy.
   say '第二阶段：验证当前本地代理并配置环境'
   run_step '本地代理验证' configure_proxy || die '代理尚不可用；请先启动并配置代理，再重新运行。'
+  if [ "${proxy_repaired:-no}" = yes ]; then
+    step_progress notice '请配置并启动代理，然后再次运行 Ubuntu 初始化。'
+    print_summary
+    return $?
+  fi
   optional Ticktop ticktop_install
   run_step 'APT 索引' apt_update || die '通过代理刷新 APT 索引失败，请处理后重新运行。'
   say '准备 zsh，保留用户配置，已有旧脚本配置迁移到官方模板'

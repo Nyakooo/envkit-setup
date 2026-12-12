@@ -166,6 +166,19 @@ if apt_maintenance; then exit 99; fi
 [ "$(cat "$TMP/maintenance")" = "$(printf 'update\\nupgrade -y')" ]
 ''', 'y\n')
 
+    def test_repair_missing_proxy_without_repeating_apt_or_continuing(self):
+        output = self.shell("""
+echo Termihomo > "$STATE/proxy-tool"
+bootstrap_proxy=no
+optional() { :; }
+flclash() { :; }
+apt_update() { exit 98; }
+results_init
+initialization_steps
+test "$(cat "$STATE/proxy-tool")" = FlClash
+""", 'r\n1\n')
+        self.assertIn('重新选择', output)
+
     def test_current_port_does_not_require_tool_name(self):
         output = self.shell('''
 DE=other; DESKTOP=test

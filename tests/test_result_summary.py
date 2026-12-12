@@ -55,7 +55,7 @@ print_summary
     def test_ssh_key_has_its_own_summary_row_and_existing_path(self):
         result = self.shell('''
 HOME="$TMP/home"; mkdir -p "$HOME/.ssh"
-touch "$HOME/.ssh/id_ed25519"
+ssh-keygen -q -t ed25519 -N '' -f "$HOME/.ssh/id_ed25519"
 git() { :; }
 apt() { record_step_event skip; }
 results_init
@@ -88,3 +88,22 @@ print_summary
 ''')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('成功：0 项  失败：0 项  跳过：0 项', result.stdout)
+
+    def test_partial_apt_success_does_not_count_failed_download(self):
+        result = self.shell("""
+results_init
+candidate_package_version() { echo 2; }
+installed_package_version() { :; }
+apt_raw() { :; }
+curl() { return 28; }
+mixed() {
+  version_action second '' 2 || return 1
+  apt install first || return 1
+  download https://example.invalid "$TMP/app"
+}
+optional mixed mixed
+print_summary
+""")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('本次新安装：first：2\n', result.stdout)
+        self.assertIn('失败原因：mixed：下载超时', result.stdout)

@@ -45,7 +45,7 @@ sh install-ubuntu.sh
 | --- | --- |
 | 1. 首次运行 | 配置 GitHub hosts 和 APT 镜像，检查系统升级、清理依赖与缓存，安装所选代理工具和 Ticktop 后结束 |
 | 2. 配置代理 | 打开代理工具，配置内核、订阅和节点，启动本地 HTTP/混合代理 |
-| 3. 再次运行 | 输入代理端口（默认 `7890`），验证通过后继续安装其余软件和配置 |
+| 3. 再次运行 | 输入代理端口（默认 `7890`），验证通过后继续安装其余软件和配置。输入 `r` 可重新选择并安装代理工具，配置启动后再次运行 |
 | 4. 安装完成 | 查看结果汇总，保存工作后注销并重新登录 |
 
 FlClash 默认选中，使用规则模式并关闭 TUN；Termihomo 按界面提示配置 Mihomo 内核。后续可使用任意兼容的本地代理工具。
@@ -77,7 +77,7 @@ FlClash 默认选中，使用规则模式并关闭 TUN；Termihomo 按界面提�
 | Zsh 配置 | Oh My Zsh、funky 主题、git 插件、zsh-autosuggestions、zsh-syntax-highlighting | 自动配置，设为默认 Shell |
 | Vim 配置 | 语法高亮、行号、搜索、移动与保存快捷键 | 自动配置 |
 | Git 身份 | 全局 `user.name`、`user.email` | 已配置则直接跳过，仅缺失项必填；邮箱只输入一次，使用 GitHub 已绑定邮箱或 noreply 邮箱 |
-| SSH 密钥 | Ed25519 密钥，复用上述邮箱 | Git 配置完成后生成；已有 `~/.ssh/id_*` 文件则保留并跳过，路径和密码交互输入 |
+| SSH 密钥 | Ed25519 密钥，复用上述邮箱 | Git 配置完成后生成；识别到已有私钥则跳过，默认路径残留无效文件时保留并提示处理，路径和密码交互输入 |
 | Node.js | nvm、最新 LTS Node.js、npm | 自动检查安装 |
 | npm 工具 | `pnpm`、`http-server`、`nrm` | 全局安装，逐项检查版本 |
 | Go | Ubuntu `golang-go` 软件包 | 自动检查安装；设置 `GOPROXY=https://goproxy.cn,direct`（七牛代理）和 `GO111MODULE=on` |
@@ -148,6 +148,7 @@ Zed 安装到 `~/.local/zed.app/`，添加应用菜单入口和 `~/.local/bin/ze
 
 ## 使用注意
 
+- 同一用户一次只能运行一个初始化实例，退出后自动释放锁。
 - 本脚本会修改系统软件源、桌面配置和用户配置，建议先保存工作。
 - GNOME 设置需要可用的桌面会话总线；出现 dconf / D-Bus 警告时，检查对应设置是否实际生效。
 - Copyous 会在本机保存剪贴板历史，请按需设置敏感应用排除规则。
