@@ -1,7 +1,7 @@
 {
   "packages": {
     "Gloridust/WowType": {
-      "checked_at": 1797049494,
+      "checked_at": 1797108156,
       "release": {
         "assets": [
           {
@@ -31,7 +31,7 @@
       }
     },
     "Nyakooo/ai-quota": {
-      "checked_at": 1797049494,
+      "checked_at": 1797108156,
       "release": {
         "assets": [
           {
@@ -51,7 +51,7 @@
       }
     },
     "Nyakooo/envkit-setup": {
-      "checked_at": 1797049544,
+      "checked_at": 1797108156,
       "release": {
         "assets": [
           {
@@ -71,67 +71,67 @@
       }
     },
     "Nyakooo/sysbar": {
-      "checked_at": 1797049494,
+      "checked_at": 1797108156,
       "release": {
         "assets": [
           {
-            "browser_download_url": "https://github.com/Nyakooo/sysbar/releases/download/v0.3.3/sysbar_0.3.3_amd64.deb",
-            "digest": "sha256:9511a9ae87a0b085f6e9eb3b3f8b5dee2aadb756d48833abe7987090ac5d9bb5",
-            "name": "sysbar_0.3.3_amd64.deb"
+            "browser_download_url": "https://github.com/Nyakooo/sysbar/releases/download/v0.3.4/sysbar_0.3.4_amd64.deb",
+            "digest": "sha256:5ea4b2691afecc1b4a3722f80b58a7b6c49c12a420dc977190e10ff3a33938ba",
+            "name": "sysbar_0.3.4_amd64.deb"
           },
           {
-            "browser_download_url": "https://github.com/Nyakooo/sysbar/releases/download/v0.3.3/sysbar_0.3.3_arm64.deb",
-            "digest": "sha256:85c5c8a23787a5bafddc5204958a65f94cb18d23f7b5b91925b7de1788552ef8",
-            "name": "sysbar_0.3.3_arm64.deb"
+            "browser_download_url": "https://github.com/Nyakooo/sysbar/releases/download/v0.3.4/sysbar_0.3.4_arm64.deb",
+            "digest": "sha256:84119a4961f4e33bc94c6da8b3a009775972f9a84a40bbf8602fb79798352adb",
+            "name": "sysbar_0.3.4_arm64.deb"
           }
         ],
         "draft": false,
         "prerelease": false,
-        "tag_name": "v0.3.3"
+        "tag_name": "v0.3.4"
       }
     },
     "Nyakooo/termihomo": {
-      "checked_at": 1797049494,
+      "checked_at": 1797108156,
       "release": {
         "assets": [
           {
-            "browser_download_url": "https://github.com/Nyakooo/termihomo/releases/download/v0.4.14/termihomo-linux-amd64.tar.gz",
-            "digest": "sha256:9f1bb5223d249f03b3378a6b9b84bff4cf3d6c8ef5bb15fafc707991f1ced7c2",
+            "browser_download_url": "https://github.com/Nyakooo/termihomo/releases/download/v0.4.17/termihomo-linux-amd64.tar.gz",
+            "digest": "sha256:d5b72f88618fd0b1a1f089131e78d1174832d912d508f941124d50ebf66331d5",
             "name": "termihomo-linux-amd64.tar.gz"
           },
           {
-            "browser_download_url": "https://github.com/Nyakooo/termihomo/releases/download/v0.4.14/termihomo-linux-arm64.tar.gz",
-            "digest": "sha256:b6047e2c5cc8cd6b93104f6cf5166e26123b7a7976cbb51e6d456267fad031b0",
+            "browser_download_url": "https://github.com/Nyakooo/termihomo/releases/download/v0.4.17/termihomo-linux-arm64.tar.gz",
+            "digest": "sha256:f1903be1c4c04ce6fcb0319f9971617d2a10ecff5a7b8a95805b8430ac3a8d15",
             "name": "termihomo-linux-arm64.tar.gz"
           }
         ],
         "draft": false,
         "prerelease": false,
-        "tag_name": "v0.4.14"
+        "tag_name": "v0.4.17"
       }
     },
     "Nyakooo/termune": {
-      "checked_at": 1797049494,
+      "checked_at": 1797108156,
       "release": {
         "assets": [
           {
-            "browser_download_url": "https://github.com/Nyakooo/termune/releases/download/v0.1.39/termune-x86_64-unknown-linux-gnu",
-            "digest": "sha256:6ed879da38f5e262afd71f88def38bf462b201b10828cc6c5762b056d5c28d31",
+            "browser_download_url": "https://github.com/Nyakooo/termune/releases/download/v0.1.44/termune-x86_64-unknown-linux-gnu",
+            "digest": "sha256:31c61f1b51cd0c5bca154ad8c0b71b842d91815fd708b654f04c3f6100859f91",
             "name": "termune-x86_64-unknown-linux-gnu"
           },
           {
-            "browser_download_url": "https://github.com/Nyakooo/termune/releases/download/v0.1.39/termune-aarch64-unknown-linux-gnu",
-            "digest": "sha256:427a9cb07abe95e36f34a41076f787dac20cd7d36f89e31fd64371e7c6fde745",
+            "browser_download_url": "https://github.com/Nyakooo/termune/releases/download/v0.1.44/termune-aarch64-unknown-linux-gnu",
+            "digest": "sha256:7dcdd2f3eee8d9911fa46889002e24bd38bdb4d6b2348e28b0f89904a234dd7d",
             "name": "termune-aarch64-unknown-linux-gnu"
           }
         ],
         "draft": false,
         "prerelease": false,
-        "tag_name": "v0.1.39"
+        "tag_name": "v0.1.44"
       }
     },
     "concord-net/FlClash": {
-      "checked_at": 1797049494,
+      "checked_at": 1797108156,
       "release": {
         "assets": [
           {
@@ -146,7 +146,7 @@
       }
     },
     "guohuiyuan/go-music-dl": {
-      "checked_at": 1797049494,
+      "checked_at": 1797108156,
       "release": {
         "assets": [
           {
@@ -166,36 +166,36 @@
       }
     },
     "localsend/localsend": {
-      "checked_at": 1797049494,
+      "checked_at": 1797108156,
       "release": {
         "assets": [
           {
-            "browser_download_url": "https://github.com/localsend/localsend/releases/download/v1.19.0/LocalSend-1.19.0-linux-x86-64.deb",
-            "digest": "sha256:f2cc2d1f8a2542799576e4c1cc61ed1f35c6a7dba2f375870e8500eab6fbfe66",
-            "name": "LocalSend-1.19.0-linux-x86-64.deb"
+            "browser_download_url": "https://github.com/localsend/localsend/releases/download/v1.19.1/LocalSend-1.19.1-linux-x86-64.deb",
+            "digest": "sha256:18b5973b332144b75470f1a28d51321da33ba698e286211226fe5278a0181ef8",
+            "name": "LocalSend-1.19.1-linux-x86-64.deb"
           },
           {
-            "browser_download_url": "https://github.com/localsend/localsend/releases/download/v1.19.0/LocalSend-1.19.0-linux-arm-64.deb",
-            "digest": "sha256:8a54f1dc0f70ef4d9fa3037a29e8713d5580c461675fae9a5ba59b39010513c3",
-            "name": "LocalSend-1.19.0-linux-arm-64.deb"
+            "browser_download_url": "https://github.com/localsend/localsend/releases/download/v1.19.1/LocalSend-1.19.1-linux-arm-64.deb",
+            "digest": "sha256:de0d03fa5d00d2769009cb9f5457e25bb5268b4ba721cb55327ba965184d6095",
+            "name": "LocalSend-1.19.1-linux-arm-64.deb"
           }
         ],
         "draft": false,
         "prerelease": false,
-        "tag_name": "v1.19.0"
+        "tag_name": "v1.19.1"
       }
     },
     "nvm-sh/nvm": {
-      "checked_at": 1797049494,
+      "checked_at": 1797108156,
       "release": {
         "assets": [],
         "draft": false,
         "prerelease": false,
-        "tag_name": "v0.41.0"
+        "tag_name": "v0.42.0"
       }
     },
     "t8y2/dbx": {
-      "checked_at": 1797049494,
+      "checked_at": 1797108156,
       "release": {
         "assets": [
           {
@@ -215,7 +215,7 @@
       }
     },
     "zed-industries/zed": {
-      "checked_at": 1797049494,
+      "checked_at": 1797108156,
       "release": {
         "assets": [],
         "draft": false,
