@@ -1,7 +1,7 @@
 {
   "packages": {
     "Gloridust/WowType": {
-      "checked_at": 1797108156,
+      "checked_at": 1797137328,
       "release": {
         "assets": [
           {
@@ -31,7 +31,7 @@
       }
     },
     "Nyakooo/ai-quota": {
-      "checked_at": 1797108156,
+      "checked_at": 1797137328,
       "release": {
         "assets": [
           {
@@ -51,27 +51,27 @@
       }
     },
     "Nyakooo/envkit-setup": {
-      "checked_at": 1797108156,
+      "checked_at": 1797137328,
       "release": {
         "assets": [
           {
-            "browser_download_url": "https://github.com/Nyakooo/envkit-setup/releases/download/v0.8.16/envkit-linux-amd64",
-            "digest": "sha256:f871b00f101eeba56d600e34dae03ac3ae7f680011d745828215c8d3951fdb67",
+            "browser_download_url": "https://github.com/Nyakooo/envkit-setup/releases/download/v0.8.17/envkit-linux-amd64",
+            "digest": "sha256:6cb86ef98e944aa8d8b5700b56d6874924f77a18f76fa0eb911b679a8f6f2ca3",
             "name": "envkit-linux-amd64"
           },
           {
-            "browser_download_url": "https://github.com/Nyakooo/envkit-setup/releases/download/v0.8.16/envkit-linux-arm64",
-            "digest": "sha256:8a0851928d030f9d9617cf5d3b2f71e5f1dbf31c653f0510b50c76fe2467b5aa",
+            "browser_download_url": "https://github.com/Nyakooo/envkit-setup/releases/download/v0.8.17/envkit-linux-arm64",
+            "digest": "sha256:4a6c0782a1e14fb9dafb688d1507c546f726b80757247634c608128ad92631cb",
             "name": "envkit-linux-arm64"
           }
         ],
         "draft": false,
         "prerelease": false,
-        "tag_name": "v0.8.16"
+        "tag_name": "v0.8.17"
       }
     },
     "Nyakooo/sysbar": {
-      "checked_at": 1797108156,
+      "checked_at": 1797137328,
       "release": {
         "assets": [
           {
@@ -91,7 +91,7 @@
       }
     },
     "Nyakooo/termihomo": {
-      "checked_at": 1797108156,
+      "checked_at": 1797137328,
       "release": {
         "assets": [
           {
@@ -111,7 +111,7 @@
       }
     },
     "Nyakooo/termune": {
-      "checked_at": 1797108156,
+      "checked_at": 1797137328,
       "release": {
         "assets": [
           {
@@ -131,7 +131,7 @@
       }
     },
     "concord-net/FlClash": {
-      "checked_at": 1797108156,
+      "checked_at": 1797137328,
       "release": {
         "assets": [
           {
@@ -146,7 +146,7 @@
       }
     },
     "guohuiyuan/go-music-dl": {
-      "checked_at": 1797108156,
+      "checked_at": 1797137328,
       "release": {
         "assets": [
           {
@@ -166,7 +166,7 @@
       }
     },
     "localsend/localsend": {
-      "checked_at": 1797108156,
+      "checked_at": 1797137328,
       "release": {
         "assets": [
           {
@@ -186,7 +186,7 @@
       }
     },
     "nvm-sh/nvm": {
-      "checked_at": 1797108156,
+      "checked_at": 1797137328,
       "release": {
         "assets": [],
         "draft": false,
@@ -195,7 +195,7 @@
       }
     },
     "t8y2/dbx": {
-      "checked_at": 1797108156,
+      "checked_at": 1797137328,
       "release": {
         "assets": [
           {
@@ -215,7 +215,7 @@
       }
     },
     "zed-industries/zed": {
-      "checked_at": 1797108156,
+      "checked_at": 1797137328,
       "release": {
         "assets": [],
         "draft": false,
