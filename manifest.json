@@ -1,7 +1,7 @@
 {
   "packages": {
     "Gloridust/WowType": {
-      "checked_at": 1797137328,
+      "checked_at": 1797152063,
       "release": {
         "assets": [
           {
@@ -31,67 +31,67 @@
       }
     },
     "Nyakooo/ai-quota": {
-      "checked_at": 1797137328,
+      "checked_at": 1797152063,
       "release": {
         "assets": [
           {
-            "browser_download_url": "https://github.com/Nyakooo/ai-quota/releases/download/v0.1.5/ai-quota_0.1.5_amd64.deb",
-            "digest": "sha256:50054293a3b63f516e56f06d47a4f53976587b2469ae626c01e4bde87696fd8b",
-            "name": "ai-quota_0.1.5_amd64.deb"
+            "browser_download_url": "https://github.com/Nyakooo/ai-quota/releases/download/v0.1.6/ai-quota_0.1.6_amd64.deb",
+            "digest": "sha256:e14c51e8a0c082878d6a38ebea36e67806bf3c827ec95f96ac3c68d7c1c178cb",
+            "name": "ai-quota_0.1.6_amd64.deb"
           },
           {
-            "browser_download_url": "https://github.com/Nyakooo/ai-quota/releases/download/v0.1.5/ai-quota_0.1.5_arm64.deb",
-            "digest": "sha256:71201457e00c869b90c275796022734a44e2c335b4a3ecb38607455a99bdcb33",
-            "name": "ai-quota_0.1.5_arm64.deb"
+            "browser_download_url": "https://github.com/Nyakooo/ai-quota/releases/download/v0.1.6/ai-quota_0.1.6_arm64.deb",
+            "digest": "sha256:ef82996a769d798023e487a72eaa20e35a84ca34cb1d3b631637e5386f121e0d",
+            "name": "ai-quota_0.1.6_arm64.deb"
           }
         ],
         "draft": false,
         "prerelease": false,
-        "tag_name": "v0.1.5"
+        "tag_name": "v0.1.6"
       }
     },
     "Nyakooo/envkit-setup": {
-      "checked_at": 1797137328,
+      "checked_at": 1797152063,
       "release": {
         "assets": [
           {
-            "browser_download_url": "https://github.com/Nyakooo/envkit-setup/releases/download/v0.8.17/envkit-linux-amd64",
-            "digest": "sha256:6cb86ef98e944aa8d8b5700b56d6874924f77a18f76fa0eb911b679a8f6f2ca3",
+            "browser_download_url": "https://github.com/Nyakooo/envkit-setup/releases/download/v0.8.18/envkit-linux-amd64",
+            "digest": "sha256:43e9e51f759ff68281f1399b4198165a5154ef43b60aa5128adf2e4558d652ca",
             "name": "envkit-linux-amd64"
           },
           {
-            "browser_download_url": "https://github.com/Nyakooo/envkit-setup/releases/download/v0.8.17/envkit-linux-arm64",
-            "digest": "sha256:4a6c0782a1e14fb9dafb688d1507c546f726b80757247634c608128ad92631cb",
+            "browser_download_url": "https://github.com/Nyakooo/envkit-setup/releases/download/v0.8.18/envkit-linux-arm64",
+            "digest": "sha256:2b483311dd7657edf09af52958e9851ec5afe04cf547e531b8fabc1c3d849b37",
             "name": "envkit-linux-arm64"
           }
         ],
         "draft": false,
         "prerelease": false,
-        "tag_name": "v0.8.17"
+        "tag_name": "v0.8.18"
       }
     },
     "Nyakooo/sysbar": {
-      "checked_at": 1797137328,
+      "checked_at": 1797152063,
       "release": {
         "assets": [
           {
-            "browser_download_url": "https://github.com/Nyakooo/sysbar/releases/download/v0.3.4/sysbar_0.3.4_amd64.deb",
-            "digest": "sha256:5ea4b2691afecc1b4a3722f80b58a7b6c49c12a420dc977190e10ff3a33938ba",
-            "name": "sysbar_0.3.4_amd64.deb"
+            "browser_download_url": "https://github.com/Nyakooo/sysbar/releases/download/v0.3.5/sysbar_0.3.5_amd64.deb",
+            "digest": "sha256:55d8095259cc0e4fb8222db65d9f1936aa1814f614365eb01fb36ac47da3160e",
+            "name": "sysbar_0.3.5_amd64.deb"
           },
           {
-            "browser_download_url": "https://github.com/Nyakooo/sysbar/releases/download/v0.3.4/sysbar_0.3.4_arm64.deb",
-            "digest": "sha256:84119a4961f4e33bc94c6da8b3a009775972f9a84a40bbf8602fb79798352adb",
-            "name": "sysbar_0.3.4_arm64.deb"
+            "browser_download_url": "https://github.com/Nyakooo/sysbar/releases/download/v0.3.5/sysbar_0.3.5_arm64.deb",
+            "digest": "sha256:60a46f7aa13fc7eaa8ec26e94f30703735089c49f0941d5f1aec1360ed4d19c5",
+            "name": "sysbar_0.3.5_arm64.deb"
           }
         ],
         "draft": false,
         "prerelease": false,
-        "tag_name": "v0.3.4"
+        "tag_name": "v0.3.5"
       }
     },
     "Nyakooo/termihomo": {
-      "checked_at": 1797137328,
+      "checked_at": 1797152063,
       "release": {
         "assets": [
           {
@@ -111,7 +111,7 @@
       }
     },
     "Nyakooo/termune": {
-      "checked_at": 1797137328,
+      "checked_at": 1797152063,
       "release": {
         "assets": [
           {
@@ -131,7 +131,7 @@
       }
     },
     "concord-net/FlClash": {
-      "checked_at": 1797137328,
+      "checked_at": 1797152063,
       "release": {
         "assets": [
           {
@@ -146,7 +146,7 @@
       }
     },
     "guohuiyuan/go-music-dl": {
-      "checked_at": 1797137328,
+      "checked_at": 1797152063,
       "release": {
         "assets": [
           {
@@ -166,7 +166,7 @@
       }
     },
     "localsend/localsend": {
-      "checked_at": 1797137328,
+      "checked_at": 1797152063,
       "release": {
         "assets": [
           {
@@ -186,7 +186,7 @@
       }
     },
     "nvm-sh/nvm": {
-      "checked_at": 1797137328,
+      "checked_at": 1797152063,
       "release": {
         "assets": [],
         "draft": false,
@@ -195,27 +195,27 @@
       }
     },
     "t8y2/dbx": {
-      "checked_at": 1797137328,
+      "checked_at": 1797152063,
       "release": {
         "assets": [
           {
-            "browser_download_url": "https://github.com/t8y2/dbx/releases/download/v0.6.79/DBX_0.6.79_amd64.deb",
-            "digest": "sha256:db3526abf1357355a2b323c31c9e5b0cf796d67919c9a62080ee106014ad9cb7",
-            "name": "DBX_0.6.79_amd64.deb"
+            "browser_download_url": "https://github.com/t8y2/dbx/releases/download/v0.6.80/DBX_0.6.80_amd64.deb",
+            "digest": "sha256:9e4cf17143d062dd59749837de03a6bb4dd321b7b12324bace5dd77e1f04f3d9",
+            "name": "DBX_0.6.80_amd64.deb"
           },
           {
-            "browser_download_url": "https://github.com/t8y2/dbx/releases/download/v0.6.79/DBX_0.6.79_arm64.deb",
-            "digest": "sha256:94d5ecac0638e61c8d05ae28f6291dd312338b533b9ddcee3a2286baf66d2d95",
-            "name": "DBX_0.6.79_arm64.deb"
+            "browser_download_url": "https://github.com/t8y2/dbx/releases/download/v0.6.80/DBX_0.6.80_arm64.deb",
+            "digest": "sha256:df6106ab3580803a674b87fd714ae0067b319bb555f1300eece97b97a508a08f",
+            "name": "DBX_0.6.80_arm64.deb"
           }
         ],
         "draft": false,
         "prerelease": false,
-        "tag_name": "v0.6.79"
+        "tag_name": "v0.6.80"
       }
     },
     "zed-industries/zed": {
-      "checked_at": 1797137328,
+      "checked_at": 1797152063,
       "release": {
         "assets": [],
         "draft": false,
