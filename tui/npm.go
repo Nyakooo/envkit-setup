@@ -84,6 +84,7 @@ func installNPM(ctx context.Context, task taskPlan, home string, emit func(strin
 	if err := stream(npmCommand(ctx, home, "install", "-g", pkg+"@"+version), emit, "安装中"); err != nil {
 		return err
 	}
+	emit("核对版本中", "")
 	actual, err := installedNPMVersion(ctx, home, pkg)
 	if err != nil {
 		return fmt.Errorf("安装后无法读取 npm 全局版本: %w", err)

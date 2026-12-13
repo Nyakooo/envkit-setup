@@ -32,6 +32,7 @@ type model struct {
 	home, ubuntu                   string
 	width, height, cursor, offset  int
 	remaining, frame               int
+	taskStarted                    time.Time
 	setup, help, busy, authorizing bool
 	rows                           []result
 	queue                          map[int]string
@@ -132,9 +133,22 @@ func (m *model) startTasks() tea.Cmd {
 	}
 	m.pending = nil
 	m.busy = true
+	m.taskStarted = time.Now()
 	events := make(chan taskEvent, 32)
 	go executeTasks(m.ctx, plan, m.home, events)
-	return nextEvent(events)
+	return tea.Batch(ticker(), nextEvent(events))
+}
+
+func (m *model) spinner() string {
+	frames := [...]string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴"}
+	return frames[m.frame%len(frames)]
+}
+
+func (m *model) taskStatus(state string) string {
+	if m.busy && state != "排队" && state != "完成" && state != "失败" {
+		return m.spinner() + " " + state
+	}
+	return state
 }
 
 func (m *model) log(line string) {
@@ -294,7 +308,7 @@ func (m *model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.checkNext()
 	case checkTick:
 		m.frame++
-		if m.remaining > 0 {
+		if m.remaining > 0 || (m.busy && m.console == nil) {
 			return m, ticker()
 		}
 	case queuedEvent:
@@ -724,7 +738,7 @@ func (m *model) View() string {
 			lines = append(lines, "GitHub 缓存时间  "+row.asset.CachedAt.Local().Format("2006-01-02 15:04:05"))
 		}
 		if state := m.queue[i]; state != "" {
-			lines = append(lines, state)
+			lines = append(lines, m.taskStatus(state))
 		}
 		if reason := m.failures[i]; reason != "" {
 			lines = append(lines, reason)
@@ -760,7 +774,7 @@ func (m *model) View() string {
 	}
 	title := fmt.Sprintf("并行检查 %d/%d", len(catalog)-m.remaining, len(catalog))
 	if m.busy {
-		title = "更新中"
+		title = fmt.Sprintf("%s 更新中 · 已用 %s", m.spinner(), time.Since(m.taskStarted).Truncate(time.Second))
 	} else if m.remaining == 0 {
 		title = fmt.Sprintf("软件清单 · %d 项可更新", m.countUpdates())
 	}
@@ -786,10 +800,10 @@ func (m *model) View() string {
 		row := m.rows[i]
 		state := row.status
 		if taskState, ok := m.queue[i]; ok && m.busy {
-			state = taskState
+			state = m.taskStatus(taskState)
 		}
 		if state == "" {
-			state = string([]rune("⠋⠙⠹⠸⠼⠴")[m.frame%6]) + " 检查中"
+			state = m.spinner() + " 检查中"
 		}
 		if m.remaining == 0 && !m.busy {
 			if row.update {

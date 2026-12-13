@@ -110,7 +110,7 @@ Git 身份按全局配置逐项检查，已有值不询问、不覆盖。缺失�
 | VLC | 媒体播放 | 自动检查安装 |
 | mpv | 视频与音频播放 | 自动检查安装 |
 | OBS Studio | 录屏与直播，含 `obs-plugins` | 自动安装；GNOME Wayland 补齐录屏 portal |
-| Flameshot | 截图 | 自动安装；GNOME 下配置快捷键 |
+| Flameshot | 截图 | 自动安装；GNOME 下配置快捷键并关闭截图通知 |
 | Copyous | 剪贴板历史 | 安装并启用兼容的 GNOME 扩展；无匹配版本时跳过 |
 | [SysBar](https://github.com/Nyakooo/sysbar) | GNOME 顶部栏资源监控 | 支持 GNOME Shell 50、`amd64` 和 `arm64`；检查正式版并校验 SHA-256，安装后启用扩展 |
 | GNOME System Monitor | 系统资源监视器 | 自动检查安装 |

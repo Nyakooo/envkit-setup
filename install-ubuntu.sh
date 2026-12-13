@@ -1186,6 +1186,7 @@ screenshot_setup() {
   [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] || { warn '请在已登录的 GNOME 桌面终端配置截图。'; return 1; }
   apt install -y --no-install-recommends flameshot util-linux python3-gi gir1.2-gtk-3.0 \
     xdg-desktop-portal xdg-desktop-portal-gnome || return 1
+  flameshot config --notifications false || return 1
   backup_user_file "$HOME/.local/bin/flameshot-screenshot" || return 1
   python3 - "$STATE" <<'PY'
 # ubuntu-init Flameshot shortcuts: real GSettings, testable with the memory backend.
