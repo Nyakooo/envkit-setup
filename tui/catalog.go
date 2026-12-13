@@ -17,6 +17,7 @@ import (
 
 type entry struct {
 	name, pkg, repo, file, binary, member, versionArg string
+	npmPackage                                        string
 	pattern                                           *regexp.Regexp
 	amd64Only                                         bool
 }
@@ -44,6 +45,7 @@ var catalog = []entry{
 	{name: "Docker Buildx", pkg: "docker-buildx-plugin"},
 	{name: "containerd", pkg: "containerd.io"},
 	{name: "Go", pkg: "golang-go"},
+	{name: "DSH", npmPackage: "@deepseek-ai/dsh"},
 	{name: "Rust", pkg: "rustc"},
 	{name: "Cargo", pkg: "cargo"},
 	{name: "Zsh", pkg: "zsh"},
@@ -90,6 +92,9 @@ func check(ctx context.Context, e entry, home, ubuntu string) result {
 	defer cancel()
 	if e.amd64Only && runtime.GOARCH != "amd64" {
 		return result{status: "架构不支持"}
+	}
+	if e.npmPackage != "" {
+		return checkNPM(ctx, e.npmPackage, home)
 	}
 	if e.pkg != "" {
 		info, _ := exec.CommandContext(ctx, "dpkg-query", "-W", "-f=${db:Status-Status}\t${Version}", e.pkg).Output()

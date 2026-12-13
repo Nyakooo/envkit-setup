@@ -80,12 +80,15 @@ FlClash 默认选中，使用规则模式并关闭 TUN；Termihomo 按界面提�
 | SSH 密钥 | Ed25519 密钥，复用上述邮箱 | Git 配置完成后生成；识别到已有私钥则跳过，默认路径残留无效文件时保留并提示处理，路径和密码交互输入 |
 | Node.js | nvm、最新 LTS Node.js、npm | 自动检查安装 |
 | npm 工具 | `pnpm`、`http-server`、`nrm` | 全局安装，逐项检查版本 |
+| DSH | DeepSeek 命令行工具，npm 包为 `@deepseek-ai/dsh` | Ubuntu 初始化第二阶段随 Node.js 环境全局安装，也可在 EnvKit 软件管理中选择安装或更新 |
 | Go | Ubuntu `golang-go` 软件包 | 自动检查安装；设置 `GOPROXY=https://goproxy.cn,direct`（七牛代理）和 `GO111MODULE=on` |
 | Rust | `cargo`、`rustc`、`build-essential` | 从 Ubuntu 软件源安装 |
 | Docker | Docker CE、CLI、containerd、Compose、Buildx | 自动安装并启用服务；替换冲突包前询问 |
 | Docker 镜像加速 | 毫秒镜像、DaoCloud、DockerProxy、1Panel、轩辕节点 | 匿名测速，选取通过校验的最快至多三个入口 |
 
 Ticktop、Termune 和 Music DL CLI 从 GitHub Release 获取最新正式版并校验 SHA-256，重跑时检查版本，有更新先询问。
+
+DSH 需要 Node.js 24.9.0 或更新版本和 npm。EnvKit 优先使用 nvm 的默认 Node.js，也可使用 `PATH` 中的 npm。两个入口均检查 npm 上 `latest` 标签对应的版本后全局安装。手动安装可运行 `npm install -g @deepseek-ai/dsh@latest`，安装后通过 `dsh` 启动。
 
 Git 身份按全局配置逐项检查，已有值不询问、不覆盖。缺失时先补齐身份，再检查 SSH 密钥；邮箱只输入一次。生成密钥后，需自行将公钥添加到 GitHub，私钥保留在本机。
 

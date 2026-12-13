@@ -29,6 +29,7 @@
   mv -fT "$asset" "$bin_dir/envkit"
 
   printf 'EnvKit 已安装到 %s\n' "$bin_dir/envkit"
+  printf '%s\n' '运行 envkit 并按 1，可在软件管理中安装或更新 DSH。'
   case ":$PATH:" in
     *":$bin_dir:"*) ;;
     *) printf '%s\n' '请将 ~/.local/bin 加入 PATH。' ;;

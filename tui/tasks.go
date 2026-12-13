@@ -59,6 +59,10 @@ func executeTasks(ctx context.Context, plan []taskPlan, home string, events chan
 			emit := func(status, log string) {
 				send(taskEvent{index: task.index, status: status, log: log})
 			}
+			if task.item.npmPackage != "" {
+				finish(task, installNPM(ctx, task, home, emit))
+				return
+			}
 			if task.item.pkg == "" {
 				finish(task, updateBinary(ctx, task, home, downloads, emit))
 				return

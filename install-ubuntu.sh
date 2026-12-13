@@ -2,7 +2,7 @@
 # Interactive Ubuntu desktop setup. Run with POSIX sh.
 set -eu
 
-INSTALLER_VERSION=0.8.16
+INSTALLER_VERSION=0.8.17
 STATE="$HOME/.local/state/ubuntu-init"
 TMP=""
 PLAN_ONLY=0
@@ -43,7 +43,12 @@ version_action() (
      ! dpkg --validate-version "$available" >/dev/null 2>&1; then
     step_failure "$label：版本格式无法比较（$installed / $available）" "保留现有安装，请核对版本信息"; return 2
   fi
-  if dpkg --compare-versions "$installed" ge "$available"; then
+  compare_installed=$installed; compare_available=$available
+  if [ "${4:-}" = npm ]; then
+    compare_installed=$(printf '%s' "$installed" | sed -e 's/+.*//' -e 's/-/~/')
+    compare_available=$(printf '%s' "$available" | sed -e 's/+.*//' -e 's/-/~/')
+  fi
+  if dpkg --compare-versions "$compare_installed" ge "$compare_available"; then
     say "$label：本地 $installed 已是最新版或更新，跳过。"; record_step_event skip; return 1
   fi
   if confirm_update "$label：本地 $installed → 最新 $available，是否更新？" y; then
@@ -1154,10 +1159,10 @@ PY
     rc=$?; [ "$rc" -eq 1 ] || return 1
   fi
   # npm runs through nvm so it also works before a new login has loaded PATH.
-  for tool in pnpm http-server nrm; do
+  for tool in pnpm http-server nrm @deepseek-ai/dsh; do
     latest_tool=$(bash -c '. "$NVM_DIR/nvm.sh" --no-use && nvm use --silent default && npm_config_fetch_timeout=60000 npm_config_fetch_retries=2 npm view "$1" version' sh "$tool") || return 1
     current_tool=$(bash -c '. "$NVM_DIR/nvm.sh" --no-use && nvm use --silent default && npm list -g --depth=0 --json' | python3 -c 'import json,sys; print(json.load(sys.stdin).get("dependencies", {}).get(sys.argv[1], {}).get("version", ""))' "$tool") || return 1
-    if version_action "$tool" "$current_tool" "$latest_tool"; then
+    if version_action "$tool" "$current_tool" "$latest_tool" npm; then
       bash -c '. "$NVM_DIR/nvm.sh" --no-use && nvm use --silent default && npm_config_fetch_timeout=60000 npm_config_fetch_retries=2 npm install -g "$1@$2"' sh "$tool" "$latest_tool" || return 1
       record_step_event completed
     else
