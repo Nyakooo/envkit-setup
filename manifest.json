@@ -1,7 +1,7 @@
 {
   "packages": {
     "Gloridust/WowType": {
-      "checked_at": 1797209563,
+      "checked_at": 1797262668,
       "release": {
         "assets": [
           {
@@ -31,7 +31,7 @@
       }
     },
     "Nyakooo/ai-quota": {
-      "checked_at": 1797209563,
+      "checked_at": 1797262668,
       "release": {
         "assets": [
           {
@@ -51,7 +51,7 @@
       }
     },
     "Nyakooo/envkit-setup": {
-      "checked_at": 1797209563,
+      "checked_at": 1797262668,
       "release": {
         "assets": [
           {
@@ -71,7 +71,7 @@
       }
     },
     "Nyakooo/sysbar": {
-      "checked_at": 1797209563,
+      "checked_at": 1797262668,
       "release": {
         "assets": [
           {
@@ -91,27 +91,27 @@
       }
     },
     "Nyakooo/termihomo": {
-      "checked_at": 1797209563,
+      "checked_at": 1797262668,
       "release": {
         "assets": [
           {
-            "browser_download_url": "https://github.com/Nyakooo/termihomo/releases/download/v0.4.17/termihomo-linux-amd64.tar.gz",
-            "digest": "sha256:d5b72f88618fd0b1a1f089131e78d1174832d912d508f941124d50ebf66331d5",
+            "browser_download_url": "https://github.com/Nyakooo/termihomo/releases/download/v0.4.18/termihomo-linux-amd64.tar.gz",
+            "digest": "sha256:ec73845be9443dfe21d607626a04c971c9c525e9abfb925f3bf64f6556ff717c",
             "name": "termihomo-linux-amd64.tar.gz"
           },
           {
-            "browser_download_url": "https://github.com/Nyakooo/termihomo/releases/download/v0.4.17/termihomo-linux-arm64.tar.gz",
-            "digest": "sha256:f1903be1c4c04ce6fcb0319f9971617d2a10ecff5a7b8a95805b8430ac3a8d15",
+            "browser_download_url": "https://github.com/Nyakooo/termihomo/releases/download/v0.4.18/termihomo-linux-arm64.tar.gz",
+            "digest": "sha256:d3b5159560860975dcbc28f962e424dd334f3529946a0f6f01d0e231895767e4",
             "name": "termihomo-linux-arm64.tar.gz"
           }
         ],
         "draft": false,
         "prerelease": false,
-        "tag_name": "v0.4.17"
+        "tag_name": "v0.4.18"
       }
     },
     "Nyakooo/termune": {
-      "checked_at": 1797209563,
+      "checked_at": 1797262668,
       "release": {
         "assets": [
           {
@@ -131,7 +131,7 @@
       }
     },
     "concord-net/FlClash": {
-      "checked_at": 1797209563,
+      "checked_at": 1797262668,
       "release": {
         "assets": [
           {
@@ -146,27 +146,27 @@
       }
     },
     "guohuiyuan/go-music-dl": {
-      "checked_at": 1797209563,
+      "checked_at": 1797262668,
       "release": {
         "assets": [
           {
-            "browser_download_url": "https://github.com/guohuiyuan/go-music-dl/releases/download/v1.1.9/go-music-dl_linux_amd64.tar.gz",
-            "digest": "sha256:33fe7f3515fc9d6cd3d01b7b1197d6baa015d55c6c469ac2aafbcfa330f51a3a",
+            "browser_download_url": "https://github.com/guohuiyuan/go-music-dl/releases/download/v1.1.10/go-music-dl_linux_amd64.tar.gz",
+            "digest": "sha256:dd24062ca3193d3f7385735a76a5295bc2e05cc75ab0386abd6e6d8d1ffd1b1c",
             "name": "go-music-dl_linux_amd64.tar.gz"
           },
           {
-            "browser_download_url": "https://github.com/guohuiyuan/go-music-dl/releases/download/v1.1.9/go-music-dl_linux_arm64.tar.gz",
-            "digest": "sha256:b4e481c6b48b5e4ba1573668f6b1d63acd563ab5cc0fa66ad8cd41df9d75f206",
+            "browser_download_url": "https://github.com/guohuiyuan/go-music-dl/releases/download/v1.1.10/go-music-dl_linux_arm64.tar.gz",
+            "digest": "sha256:6252e44c3a5f36ca70e2643d40cfa70ff8e0929abbb1db566b45ebea637f9f62",
             "name": "go-music-dl_linux_arm64.tar.gz"
           }
         ],
         "draft": false,
         "prerelease": false,
-        "tag_name": "v1.1.9"
+        "tag_name": "v1.1.10"
       }
     },
     "localsend/localsend": {
-      "checked_at": 1797209563,
+      "checked_at": 1797262668,
       "release": {
         "assets": [
           {
@@ -186,7 +186,7 @@
       }
     },
     "nvm-sh/nvm": {
-      "checked_at": 1797209563,
+      "checked_at": 1797262668,
       "release": {
         "assets": [],
         "draft": false,
@@ -195,27 +195,27 @@
       }
     },
     "t8y2/dbx": {
-      "checked_at": 1797209563,
+      "checked_at": 1797262668,
       "release": {
         "assets": [
           {
-            "browser_download_url": "https://github.com/t8y2/dbx/releases/download/v0.6.80/DBX_0.6.80_amd64.deb",
-            "digest": "sha256:9e4cf17143d062dd59749837de03a6bb4dd321b7b12324bace5dd77e1f04f3d9",
-            "name": "DBX_0.6.80_amd64.deb"
+            "browser_download_url": "https://github.com/t8y2/dbx/releases/download/v0.6.81/DBX_0.6.81_amd64.deb",
+            "digest": "sha256:597b28d3b4fbc8f923cead1251d8e5d295ce2633046b9bb38eac0ea3740f479b",
+            "name": "DBX_0.6.81_amd64.deb"
           },
           {
-            "browser_download_url": "https://github.com/t8y2/dbx/releases/download/v0.6.80/DBX_0.6.80_arm64.deb",
-            "digest": "sha256:df6106ab3580803a674b87fd714ae0067b319bb555f1300eece97b97a508a08f",
-            "name": "DBX_0.6.80_arm64.deb"
+            "browser_download_url": "https://github.com/t8y2/dbx/releases/download/v0.6.81/DBX_0.6.81_arm64.deb",
+            "digest": "sha256:bae69d6cd6aaf4c23851f869c9e1fd0d03202030cad09b57d1d8433b5cf671f5",
+            "name": "DBX_0.6.81_arm64.deb"
           }
         ],
         "draft": false,
         "prerelease": false,
-        "tag_name": "v0.6.80"
+        "tag_name": "v0.6.81"
       }
     },
     "zed-industries/zed": {
-      "checked_at": 1797209563,
+      "checked_at": 1797262668,
       "release": {
         "assets": [],
         "draft": false,
