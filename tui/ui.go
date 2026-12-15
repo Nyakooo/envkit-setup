@@ -632,6 +632,7 @@ func (m *model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 
 var ocean = lipgloss.NewStyle().Foreground(lipgloss.Color("#83D8ED"))
 var muted = lipgloss.NewStyle().Foreground(lipgloss.Color("#9BADC6"))
+var disabledShortcut = lipgloss.NewStyle().Foreground(lipgloss.Color("#727780"))
 var selectedRow = lipgloss.NewStyle().Background(lipgloss.Color("#203956")).Foreground(lipgloss.Color("#D7E3F4"))
 var availableUpdate = lipgloss.NewStyle().Foreground(lipgloss.Color("#FFD166")).Bold(true)
 
@@ -670,7 +671,7 @@ func shortcutBar(width int, text string) string {
 		}
 		text = text[:i]
 	}
-	return muted.Render(ansi.Truncate(text, width, "…"))
+	return ansi.Truncate(text, width, "…")
 }
 
 func (m *model) View() string {
@@ -707,7 +708,7 @@ func (m *model) View() string {
 			lines = append(lines, "")
 		}
 		return ocean.Render(ansi.Truncate("envkit  /  "+c.title, m.width, "…")) + "\n" +
-			shortcutBar(m.width, shortcuts) + "\n" + panel(m.width, title, lines)
+			muted.Render(shortcutBar(m.width, shortcuts)) + "\n" + panel(m.width, title, lines)
 	}
 	if m.width < 42 || m.height < 13 {
 		return "EnvKit · 请放大终端（至少 42 × 13）"
@@ -731,20 +732,25 @@ func (m *model) View() string {
 	if len(m.selected) > 0 {
 		label = fmt.Sprintf("b 更新所选 %d", len(m.selected))
 	}
-	shortcuts := "↑↓ 浏览  / 搜索  Enter 详情  F2 日志"
-	if !m.busy && m.remaining == 0 {
-		shortcuts = column(label, recheckX) + column("r 重查状态", refreshX-recheckX) + column("R 刷新 APT 索引", searchX-refreshX) + "/ 搜索  "
-		if len(m.failures) > 0 {
-			shortcuts += "t 重试失败项  "
-		}
-		shortcuts += "F2 日志  空格勾选  Enter 详情"
+	action := muted
+	if m.busy || m.remaining > 0 {
+		action = disabledShortcut
+	}
+	shortcuts := column(action.Render(label), recheckX) +
+		column(action.Render("r 重查状态"), refreshX-recheckX) +
+		column(action.Render("R 刷新 APT 索引"), searchX-refreshX) +
+		muted.Render("/ 搜索  F2 日志") + "  " + action.Render("空格勾选") + "  " + muted.Render("Enter 详情")
+	if len(m.failures) > 0 {
+		shortcuts += "  " + action.Render("t 重试失败项")
 	}
 	if m.searchQuery != "" {
-		shortcuts += "  n/N 下个/上个"
+		shortcuts += "  " + muted.Render("n/N 下个/上个")
 	}
-	if !m.busy {
-		shortcuts += "  q 退出"
+	quit := muted
+	if m.busy || m.authorizing {
+		quit = disabledShortcut
 	}
+	shortcuts += "  " + quit.Render("q 退出") + "  " + muted.Render("↑↓ 浏览")
 	if m.searching {
 		hint := "  Enter 搜索  Esc/Ctrl+C 取消"
 		shortcuts = "/" + ansi.TruncateLeft(m.searchInput, max(0, ansi.StringWidth(m.searchInput)+ansi.StringWidth(hint)-m.width+3), "…") + "▏" + hint

@@ -208,11 +208,16 @@ func TestTopShortcuts(t *testing.T) {
 			}
 		}
 		t.Log(lines[1])
-		return lines[1]
+		return ansi.Strip(lines[1])
 	}
 	for _, width := range []int{42, 80, 120} {
 		m.width = width
 		bar := shortcuts()
+		m.remaining = 1
+		if scanning := shortcuts(); scanning != bar {
+			t.Fatalf("scan moved shortcuts at %d columns: %q vs %q", width, scanning, bar)
+		}
+		m.remaining = 0
 		if width >= 80 && !strings.Contains(bar, "Enter 详情") {
 			t.Fatalf("missing details shortcut: %s", bar)
 		}
@@ -227,8 +232,11 @@ func TestTopShortcuts(t *testing.T) {
 	}
 	m.searching = false
 	m.remaining = 1
-	if bar := shortcuts(); strings.Contains(bar, "r 重查") || strings.Contains(bar, "R 刷新") {
-		t.Fatalf("refresh unavailable during scan: %s", bar)
+	for _, x := range []int{0, recheckX, refreshX} {
+		_, cmd := m.Update(tea.MouseMsg{X: x, Y: 1, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+		if cmd != nil || m.console != nil || m.forceRefresh {
+			t.Fatalf("disabled shortcut at %d accepted click", x)
+		}
 	}
 	m.console = &console{title: "刷新 APT 索引"}
 	if bar := shortcuts(); !strings.Contains(bar, "Esc 返回") || strings.Contains(bar, "R 刷新") {
