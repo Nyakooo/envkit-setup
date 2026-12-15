@@ -392,7 +392,9 @@ func (m *model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			if msg.Y == 0 {
-				if msg.X >= 19 && msg.X < 36 {
+				if msg.X >= 37 && msg.X < 45 {
+					m.help = !m.help
+				} else if msg.X >= 19 && msg.X < 37 {
 					m.switchPage(true)
 				} else if msg.X >= 7 && msg.X < 19 {
 					m.switchPage(false)
@@ -406,22 +408,19 @@ func (m *model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 				m.prepare(false)
 				return m, nil
 			}
-			if !m.setup && msg.Y == m.footerY() && !m.busy && m.remaining == 0 {
+			if !m.setup && msg.Y == 1 && !m.busy && m.remaining == 0 && !m.searching && !m.searchMiss {
 				switch {
-				case msg.X < 15:
+				case msg.X < recheckX:
 					return m, m.batch()
-				case msg.X < 25:
-					if !m.busy {
-						m.forceRefresh = true
-						return m, m.scan()
-					}
-				case msg.X < 33:
-					m.help = true
+				case msg.X < refreshX:
+					return m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'r'}})
+				case msg.X < searchX:
+					return m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'R'}})
 				}
 				return m, nil
 			}
-			if !m.setup && msg.X > 0 && msg.X < m.listWidth()-1 && msg.Y >= 4 && msg.Y < 4+m.visibleRows() {
-				row := m.offset + msg.Y - 4
+			if !m.setup && msg.X > 0 && msg.X < m.listWidth()-1 && msg.Y >= 5 && msg.Y < 5+m.visibleRows() {
+				row := m.offset + msg.Y - 5
 				if row < len(m.rows) {
 					m.cursor = row
 					nameWidth, versionWidth := m.columnWidths()
@@ -637,15 +636,16 @@ var selectedRow = lipgloss.NewStyle().Background(lipgloss.Color("#203956")).Fore
 var availableUpdate = lipgloss.NewStyle().Foreground(lipgloss.Color("#FFD166")).Bold(true)
 
 func (m *model) visibleRows() int { return max(1, m.height-6) }
-func (m *model) footerY() int {
-	rows := min(m.visibleRows(), len(catalog)-m.offset)
-	return 5 + rows
-}
 func (m *model) listWidth() int {
 	return m.width
 }
 
-const updateButton = "[更新]"
+const (
+	updateButton = "[更新]"
+	recheckX     = 14
+	refreshX     = recheckX + 12
+	searchX      = refreshX + 17
+)
 
 func (m *model) columnWidths() (int, int) {
 	width := m.listWidth()
@@ -662,12 +662,23 @@ func column(value string, width int) string {
 	return value + strings.Repeat(" ", max(0, width-lipgloss.Width(value)))
 }
 
+func shortcutBar(width int, text string) string {
+	for ansi.StringWidth(text) > width {
+		i := strings.LastIndex(text, "  ")
+		if i < 0 {
+			break
+		}
+		text = text[:i]
+	}
+	return muted.Render(ansi.Truncate(text, width, "…"))
+}
+
 func (m *model) View() string {
 	if m.console != nil {
 		c := m.console
-		footer := "输入后 Enter 提交 · Ctrl+C 中断 · PgUp/PgDn / 滚轮查看日志"
+		shortcuts := "Enter 提交  Ctrl+C 中断"
 		if c.tty == nil {
-			footer = "Enter / Esc 返回 · PgUp/PgDn / 滚轮查看日志"
+			shortcuts = "Enter / Esc 返回"
 		}
 		width, height := max(1, m.width-2), max(1, m.height-5)
 		title := "详细日志"
@@ -678,22 +689,25 @@ func (m *model) View() string {
 			details.lines = c.failureLines()
 			details.partial = nil
 			lines = details.visible(width, height)
-			footer = "PgUp/PgDn 滚动 · F2 日志 · F3 步骤"
+			shortcuts += "  F2 日志  F3 步骤"
 		} else if m.setup && !c.showLog {
 			title = "初始化进度"
 			lines = c.progress(width, height)
-			footer = "Enter 提交 · Ctrl+C 中断 · PgUp/PgDn 滚动 · F2 日志"
-			if c.tty == nil {
-				footer = "Enter / Esc 返回 · PgUp/PgDn 滚动 · F2 日志"
-			}
+			shortcuts += "  F2 日志"
 		} else if m.setup {
-			footer += " · F2 步骤"
+			shortcuts += "  F2 步骤"
 		}
+		if m.setup && c.tty == nil && !c.showFailures {
+			if count, _ := c.failedSteps(); count > 0 {
+				shortcuts += "  F3 失败"
+			}
+		}
+		shortcuts += "  PgUp/PgDn 滚动  滚轮"
 		for len(lines) < height {
 			lines = append(lines, "")
 		}
 		return ocean.Render(ansi.Truncate("envkit  /  "+c.title, m.width, "…")) + "\n" +
-			panel(m.width, title, lines) + "\n" + muted.Render(ansi.Truncate(footer, m.width, "…"))
+			shortcutBar(m.width, shortcuts) + "\n" + panel(m.width, title, lines)
 	}
 	if m.width < 42 || m.height < 13 {
 		return "EnvKit · 请放大终端（至少 42 × 13）"
@@ -704,24 +718,44 @@ func (m *model) View() string {
 		active = 1
 	}
 	tabs[active] = ocean.Render(tabs[active])
-	header := "envkit  " + strings.Join(tabs, "  ") + muted.Render("  Ubuntu "+m.ubuntu)
+	header := "envkit  " + strings.Join(tabs, "  ")
+	if m.width < 45 {
+		header += muted.Render("  ?")
+	} else {
+		header += muted.Render("  ? 帮助")
+	}
+	if ubuntu := "  Ubuntu " + m.ubuntu; lipgloss.Width(header+ubuntu) <= m.width {
+		header += muted.Render(ubuntu)
+	}
 	label := fmt.Sprintf("b 更新全部 %d", m.countUpdates())
 	if len(m.selected) > 0 {
 		label = fmt.Sprintf("b 更新所选 %d", len(m.selected))
 	}
-	footer := column(label, 15) + column("r 重查", 10) + column("? 帮助", 8) + "/ 搜索  F2 日志  空格 勾选  Enter 详情"
-	if m.remaining > 0 || m.busy {
-		footer = "↑↓ 浏览    / 搜索    Enter 详情    F2 日志"
+	shortcuts := "↑↓ 浏览  / 搜索  Enter 详情  F2 日志"
+	if !m.busy && m.remaining == 0 {
+		shortcuts = column(label, recheckX) + column("r 重查状态", refreshX-recheckX) + column("R 刷新 APT 索引", searchX-refreshX) + "/ 搜索  "
+		if len(m.failures) > 0 {
+			shortcuts += "t 重试失败项  "
+		}
+		shortcuts += "F2 日志  空格勾选  Enter 详情"
 	}
-	if len(m.failures) > 0 && !m.busy && m.remaining == 0 {
-		footer = column(label, 15) + column("r 重查", 10) + column("? 帮助", 8) + "/ 搜索  t 重试失败项  F2 日志"
+	if m.searchQuery != "" {
+		shortcuts += "  n/N 下个/上个"
+	}
+	if !m.busy {
+		shortcuts += "  q 退出"
 	}
 	if m.searching {
-		footer = "/" + ansi.TruncateLeft(m.searchInput, max(0, ansi.StringWidth(m.searchInput)-m.width+3), "…") + "▏"
+		hint := "  Enter 搜索  Esc/Ctrl+C 取消"
+		shortcuts = "/" + ansi.TruncateLeft(m.searchInput, max(0, ansi.StringWidth(m.searchInput)+ansi.StringWidth(hint)-m.width+3), "…") + "▏" + hint
 	} else if m.searchMiss {
-		footer = "未找到软件：" + m.searchQuery + "  / 重新搜索"
+		shortcuts = "未找到软件：" + ansi.Truncate(m.searchQuery, m.width-24, "…") + "  / 重新搜索"
 	}
-	footer = muted.Render(ansi.Truncate(footer, m.width, "…"))
+	if m.searching || m.searchMiss {
+		shortcuts = muted.Render(ansi.Truncate(shortcuts, m.width, "…"))
+	} else {
+		shortcuts = shortcutBar(m.width, shortcuts)
+	}
 	switch {
 	case m.details:
 		logs := m.logs[max(0, len(m.logs)-m.visibleRows()):]
@@ -743,13 +777,26 @@ func (m *model) View() string {
 		if reason := m.failures[i]; reason != "" {
 			lines = append(lines, reason)
 		}
-		action := "r 重查此项    Esc 返回"
-		if !m.busy && m.remaining == 0 && (row.update || row.status == "未安装") {
-			action = "Enter " + map[bool]string{true: "更新", false: "安装"}[row.update] + "    " + action
+		action := "Esc 返回"
+		if !m.busy && m.remaining == 0 {
+			action = "r 重查此项    " + action
+			if row.update || row.status == "未安装" {
+				action = "Enter " + map[bool]string{true: "更新", false: "安装"}[row.update] + "    " + action
+			}
 		}
 		return header + "\n" + panel(m.width, catalog[i].name, append(lines, action))
 	case m.help:
-		return header + "\n" + panel(m.width, "快捷键", []string{"1 / 2 · 软件管理 / Ubuntu 初始化", "↑↓ / jk · 移动   gg / G 或 Home / End · 首尾", "Ctrl+U / Ctrl+D · 向上 / 向下半页", "/ · 搜索   n / N · 下一个 / 上一个匹配", "Enter · 详情   空格 · 勾选   b · 批量更新   t · 重试失败项", "r · 重查状态   R · 刷新 APT 索引", "Enter · 确认   Esc · 返回   q · 退出"})
+		return header + "\n" + panel(m.width, "快捷键", []string{
+			"1/2 或 ←/→ 或 h/l  软件管理/初始化",
+			"↑↓ 或 k/j 移动  PgUp/PgDn 翻页",
+			"gg/G 或 Home/End 首尾  Ctrl+U/D 半页",
+			"/ 搜索  n/N 下个/上个  Esc 取消",
+			"空格 勾选  b 批量更新  t 重试失败项",
+			"r 重查状态  R 刷新 APT 索引",
+			"Enter 详情/确认  Esc 返回",
+			"? 或 F1 帮助  F2 日志  q/Ctrl+C 退出",
+			"初始化  F2 步骤/日志  F3 失败项目",
+		})
 	case len(m.pending) > 0:
 		lines := []string{"[确认] [返回]  Enter / Esc"}
 		if m.setup {
@@ -849,7 +896,7 @@ func (m *model) View() string {
 		}
 		lines = append(lines, line)
 	}
-	return header + "\n" + panel(listWidth, title, lines) + "\n" + footer
+	return header + "\n" + shortcuts + "\n" + panel(listWidth, title, lines)
 }
 
 func (m *model) countUpdates() int {

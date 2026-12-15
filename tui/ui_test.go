@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 )
 
 func TestStartupAndUpdatePlans(t *testing.T) {
@@ -48,12 +49,12 @@ func TestUpdateClickTargets(t *testing.T) {
 	click := func(x, y int) {
 		m.Update(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 	}
-	click(2, 5)
+	click(2, 6)
 	if m.cursor != 1 || len(m.pending) != 0 {
 		t.Fatal("clicking a row should only move the cursor")
 	}
 	name, version := m.columnWidths()
-	click(1+name+2*version, 5)
+	click(1+name+2*version, 6)
 	if len(m.pending) != 1 || m.pending[0] != second {
 		t.Fatal("the row update button should open a single-item plan")
 	}
@@ -68,7 +69,7 @@ func TestUpdateClickTargets(t *testing.T) {
 	m.rows[packageIndex] = result{update: true}
 	m.cursor = packageRow
 	m.Update(tea.KeyMsg{Type: tea.KeySpace})
-	click(2, m.footerY())
+	click(2, 1)
 	if !m.authorizing || len(m.pending) != 1 || m.pending[0] != packageIndex {
 		t.Fatal("batch click should start the selected update")
 	}
@@ -189,5 +190,64 @@ func TestVimFirstAndLastSoftware(t *testing.T) {
 	typeText("G")
 	if !m.searching || m.searchInput != "ggG" {
 		t.Fatalf("search should receive g as text, got %q", m.searchInput)
+	}
+}
+
+func TestTopShortcuts(t *testing.T) {
+	m := newModel(t.Context(), t.TempDir(), "26.04")
+	m.height = 13
+	shortcuts := func() string {
+		t.Helper()
+		lines := strings.Split(m.View(), "\n")
+		if len(lines) != m.height {
+			t.Fatalf("want %d rows, got %d:\n%s", m.height, len(lines), m.View())
+		}
+		for _, line := range lines[:2] {
+			if ansi.StringWidth(line) > m.width {
+				t.Fatalf("line exceeds %d columns: %s", m.width, line)
+			}
+		}
+		t.Log(lines[1])
+		return lines[1]
+	}
+	for _, width := range []int{42, 80, 120} {
+		m.width = width
+		bar := shortcuts()
+		if width >= 80 && !strings.Contains(bar, "Enter 详情") {
+			t.Fatalf("missing details shortcut: %s", bar)
+		}
+		if !strings.Contains(bar, "r 重查状态") || !strings.Contains(bar, "R 刷新 APT 索引") {
+			t.Fatalf("missing refresh shortcuts at width %d: %s", width, bar)
+		}
+	}
+	m.searching = true
+	m.searchInput = strings.Repeat("软件", 40)
+	if bar := shortcuts(); !strings.Contains(bar, "Esc/Ctrl+C 取消") {
+		t.Fatalf("missing search controls: %s", bar)
+	}
+	m.searching = false
+	m.remaining = 1
+	if bar := shortcuts(); strings.Contains(bar, "r 重查") || strings.Contains(bar, "R 刷新") {
+		t.Fatalf("refresh unavailable during scan: %s", bar)
+	}
+	m.console = &console{title: "刷新 APT 索引"}
+	if bar := shortcuts(); !strings.Contains(bar, "Esc 返回") || strings.Contains(bar, "R 刷新") {
+		t.Fatalf("unexpected console shortcuts: %s", bar)
+	}
+}
+
+func TestCompactShortcutHelp(t *testing.T) {
+	m := newModel(t.Context(), t.TempDir(), "26.04")
+	m.width, m.height = 42, 13
+	m.Update(tea.KeyMsg{Type: tea.KeyF1})
+	view := m.View()
+	t.Log("\n" + view)
+	if strings.Count(view, "\n")+1 > m.height {
+		t.Fatal("help exceeds minimum terminal height")
+	}
+	for _, key := range []string{"h/l", "PgUp/PgDn", "F1", "F2", "F3", "Ctrl+C", "R 刷新 APT 索引"} {
+		if !strings.Contains(view, key) {
+			t.Errorf("missing %s", key)
+		}
 	}
 }
