@@ -1,7 +1,7 @@
 {
   "packages": {
     "Gloridust/WowType": {
-      "checked_at": 1797338408,
+      "checked_at": 1797402773,
       "release": {
         "assets": [
           {
@@ -31,7 +31,7 @@
       }
     },
     "Nyakooo/ai-quota": {
-      "checked_at": 1797338408,
+      "checked_at": 1797402773,
       "release": {
         "assets": [
           {
@@ -51,7 +51,7 @@
       }
     },
     "Nyakooo/envkit-setup": {
-      "checked_at": 1797338408,
+      "checked_at": 1797402773,
       "release": {
         "assets": [
           {
@@ -71,7 +71,7 @@
       }
     },
     "Nyakooo/sysbar": {
-      "checked_at": 1797338408,
+      "checked_at": 1797402773,
       "release": {
         "assets": [
           {
@@ -91,7 +91,7 @@
       }
     },
     "Nyakooo/termihomo": {
-      "checked_at": 1797338408,
+      "checked_at": 1797402773,
       "release": {
         "assets": [
           {
@@ -111,7 +111,7 @@
       }
     },
     "Nyakooo/termune": {
-      "checked_at": 1797338408,
+      "checked_at": 1797402773,
       "release": {
         "assets": [
           {
@@ -131,7 +131,7 @@
       }
     },
     "concord-net/FlClash": {
-      "checked_at": 1797338408,
+      "checked_at": 1797402773,
       "release": {
         "assets": [
           {
@@ -146,17 +146,17 @@
       }
     },
     "guohuiyuan/go-music-dl": {
-      "checked_at": 1797338408,
+      "checked_at": 1797402773,
       "release": {
         "assets": [
           {
             "browser_download_url": "https://github.com/guohuiyuan/go-music-dl/releases/download/v1.1.10/go-music-dl_linux_amd64.tar.gz",
-            "digest": "sha256:92b1da828ade42999c28afe4569ad9d078426f9a2bf4a88bf2976a1a6fad8a7d",
+            "digest": "sha256:2b00e5b962401ca453096b40da15d9fec62d7ad284a298add559882bdd8d4bf1",
             "name": "go-music-dl_linux_amd64.tar.gz"
           },
           {
             "browser_download_url": "https://github.com/guohuiyuan/go-music-dl/releases/download/v1.1.10/go-music-dl_linux_arm64.tar.gz",
-            "digest": "sha256:9d145635da2747765babd64ac14bea206cd3ef27ddfe5940f324615d4918118c",
+            "digest": "sha256:0104137a18d06f555f8aee29e5851196b3f5c5405be885278822727653e5f6ca",
             "name": "go-music-dl_linux_arm64.tar.gz"
           }
         ],
@@ -166,7 +166,7 @@
       }
     },
     "localsend/localsend": {
-      "checked_at": 1797338408,
+      "checked_at": 1797402773,
       "release": {
         "assets": [
           {
@@ -186,7 +186,7 @@
       }
     },
     "nvm-sh/nvm": {
-      "checked_at": 1797338408,
+      "checked_at": 1797402773,
       "release": {
         "assets": [],
         "draft": false,
@@ -195,27 +195,27 @@
       }
     },
     "t8y2/dbx": {
-      "checked_at": 1797338408,
+      "checked_at": 1797402773,
       "release": {
         "assets": [
           {
-            "browser_download_url": "https://github.com/t8y2/dbx/releases/download/v0.6.81/DBX_0.6.81_amd64.deb",
-            "digest": "sha256:597b28d3b4fbc8f923cead1251d8e5d295ce2633046b9bb38eac0ea3740f479b",
-            "name": "DBX_0.6.81_amd64.deb"
+            "browser_download_url": "https://github.com/t8y2/dbx/releases/download/v0.6.82/DBX_0.6.82_amd64.deb",
+            "digest": "sha256:f4fe2b82981f05b3e0ed3540ded5be308cc1aa93f04a4408afed17cbdc5c6d7a",
+            "name": "DBX_0.6.82_amd64.deb"
           },
           {
-            "browser_download_url": "https://github.com/t8y2/dbx/releases/download/v0.6.81/DBX_0.6.81_arm64.deb",
-            "digest": "sha256:bae69d6cd6aaf4c23851f869c9e1fd0d03202030cad09b57d1d8433b5cf671f5",
-            "name": "DBX_0.6.81_arm64.deb"
+            "browser_download_url": "https://github.com/t8y2/dbx/releases/download/v0.6.82/DBX_0.6.82_arm64.deb",
+            "digest": "sha256:0d20f7beed17341fb10cb265e40e577d672266db35f8342ed0adf11176dcd38b",
+            "name": "DBX_0.6.82_arm64.deb"
           }
         ],
         "draft": false,
         "prerelease": false,
-        "tag_name": "v0.6.81"
+        "tag_name": "v0.6.82"
       }
     },
     "zed-industries/zed": {
-      "checked_at": 1797338408,
+      "checked_at": 1797402773,
       "release": {
         "assets": [],
         "draft": false,
