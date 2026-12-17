@@ -1,7 +1,7 @@
 {
   "packages": {
     "Gloridust/WowType": {
-      "checked_at": 1797486474,
+      "checked_at": 1797512283,
       "release": {
         "assets": [
           {
@@ -31,7 +31,7 @@
       }
     },
     "Nyakooo/ai-quota": {
-      "checked_at": 1797486474,
+      "checked_at": 1797512283,
       "release": {
         "assets": [
           {
@@ -51,7 +51,7 @@
       }
     },
     "Nyakooo/envkit-setup": {
-      "checked_at": 1797486474,
+      "checked_at": 1797512283,
       "release": {
         "assets": [
           {
@@ -71,7 +71,7 @@
       }
     },
     "Nyakooo/sysbar": {
-      "checked_at": 1797486474,
+      "checked_at": 1797512283,
       "release": {
         "assets": [
           {
@@ -91,7 +91,7 @@
       }
     },
     "Nyakooo/termihomo": {
-      "checked_at": 1797486474,
+      "checked_at": 1797512283,
       "release": {
         "assets": [
           {
@@ -111,27 +111,27 @@
       }
     },
     "Nyakooo/termune": {
-      "checked_at": 1797486474,
+      "checked_at": 1797512283,
       "release": {
         "assets": [
           {
-            "browser_download_url": "https://github.com/Nyakooo/termune/releases/download/v0.1.44/termune-x86_64-unknown-linux-gnu",
-            "digest": "sha256:31c61f1b51cd0c5bca154ad8c0b71b842d91815fd708b654f04c3f6100859f91",
+            "browser_download_url": "https://github.com/Nyakooo/termune/releases/download/v0.1.45/termune-x86_64-unknown-linux-gnu",
+            "digest": "sha256:e656df5986efbf131ab45e66bd3da3e8a9bf4859450bac0b21e5907ed6194469",
             "name": "termune-x86_64-unknown-linux-gnu"
           },
           {
-            "browser_download_url": "https://github.com/Nyakooo/termune/releases/download/v0.1.44/termune-aarch64-unknown-linux-gnu",
-            "digest": "sha256:7dcdd2f3eee8d9911fa46889002e24bd38bdb4d6b2348e28b0f89904a234dd7d",
+            "browser_download_url": "https://github.com/Nyakooo/termune/releases/download/v0.1.45/termune-aarch64-unknown-linux-gnu",
+            "digest": "sha256:1a5508a96e3e3bbfbce23cb7d295b1204ebf9679fe2745064f6dbef224445c29",
             "name": "termune-aarch64-unknown-linux-gnu"
           }
         ],
         "draft": false,
         "prerelease": false,
-        "tag_name": "v0.1.44"
+        "tag_name": "v0.1.45"
       }
     },
     "concord-net/FlClash": {
-      "checked_at": 1797486474,
+      "checked_at": 1797512283,
       "release": {
         "assets": [
           {
@@ -146,7 +146,7 @@
       }
     },
     "guohuiyuan/go-music-dl": {
-      "checked_at": 1797486474,
+      "checked_at": 1797512283,
       "release": {
         "assets": [
           {
@@ -166,7 +166,7 @@
       }
     },
     "localsend/localsend": {
-      "checked_at": 1797486474,
+      "checked_at": 1797512283,
       "release": {
         "assets": [
           {
@@ -186,7 +186,7 @@
       }
     },
     "nvm-sh/nvm": {
-      "checked_at": 1797486474,
+      "checked_at": 1797512283,
       "release": {
         "assets": [],
         "draft": false,
@@ -195,7 +195,7 @@
       }
     },
     "t8y2/dbx": {
-      "checked_at": 1797486474,
+      "checked_at": 1797512283,
       "release": {
         "assets": [
           {
@@ -215,7 +215,7 @@
       }
     },
     "zed-industries/zed": {
-      "checked_at": 1797486474,
+      "checked_at": 1797512283,
       "release": {
         "assets": [],
         "draft": false,
