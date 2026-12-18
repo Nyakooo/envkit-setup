@@ -1,7 +1,7 @@
 {
   "packages": {
     "Gloridust/WowType": {
-      "checked_at": 1797586285,
+      "checked_at": 1797610439,
       "release": {
         "assets": [
           {
@@ -31,7 +31,7 @@
       }
     },
     "Nyakooo/ai-quota": {
-      "checked_at": 1797586285,
+      "checked_at": 1797610439,
       "release": {
         "assets": [
           {
@@ -51,7 +51,7 @@
       }
     },
     "Nyakooo/envkit-setup": {
-      "checked_at": 1797586285,
+      "checked_at": 1797610439,
       "release": {
         "assets": [
           {
@@ -71,7 +71,7 @@
       }
     },
     "Nyakooo/sysbar": {
-      "checked_at": 1797586285,
+      "checked_at": 1797610439,
       "release": {
         "assets": [
           {
@@ -91,27 +91,27 @@
       }
     },
     "Nyakooo/termihomo": {
-      "checked_at": 1797586285,
+      "checked_at": 1797610439,
       "release": {
         "assets": [
           {
-            "browser_download_url": "https://github.com/Nyakooo/termihomo/releases/download/v0.4.18/termihomo-linux-amd64.tar.gz",
-            "digest": "sha256:ec73845be9443dfe21d607626a04c971c9c525e9abfb925f3bf64f6556ff717c",
+            "browser_download_url": "https://github.com/Nyakooo/termihomo/releases/download/v0.4.19/termihomo-linux-amd64.tar.gz",
+            "digest": "sha256:3a46585cb6f3ab004819c645f690d2f3fd50aac6d4f700e8ed384464756f0995",
             "name": "termihomo-linux-amd64.tar.gz"
           },
           {
-            "browser_download_url": "https://github.com/Nyakooo/termihomo/releases/download/v0.4.18/termihomo-linux-arm64.tar.gz",
-            "digest": "sha256:d3b5159560860975dcbc28f962e424dd334f3529946a0f6f01d0e231895767e4",
+            "browser_download_url": "https://github.com/Nyakooo/termihomo/releases/download/v0.4.19/termihomo-linux-arm64.tar.gz",
+            "digest": "sha256:d5589a5ddae80ba51680faaad143097e710292df056d7913cdb85be77ab652b6",
             "name": "termihomo-linux-arm64.tar.gz"
           }
         ],
         "draft": false,
         "prerelease": false,
-        "tag_name": "v0.4.18"
+        "tag_name": "v0.4.19"
       }
     },
     "Nyakooo/termune": {
-      "checked_at": 1797586285,
+      "checked_at": 1797610439,
       "release": {
         "assets": [
           {
@@ -131,7 +131,7 @@
       }
     },
     "concord-net/FlClash": {
-      "checked_at": 1797586285,
+      "checked_at": 1797610439,
       "release": {
         "assets": [
           {
@@ -146,7 +146,7 @@
       }
     },
     "guohuiyuan/go-music-dl": {
-      "checked_at": 1797586285,
+      "checked_at": 1797610439,
       "release": {
         "assets": [
           {
@@ -166,7 +166,7 @@
       }
     },
     "localsend/localsend": {
-      "checked_at": 1797586285,
+      "checked_at": 1797610439,
       "release": {
         "assets": [
           {
@@ -186,7 +186,7 @@
       }
     },
     "nvm-sh/nvm": {
-      "checked_at": 1797586285,
+      "checked_at": 1797610439,
       "release": {
         "assets": [],
         "draft": false,
@@ -195,7 +195,7 @@
       }
     },
     "starship/starship": {
-      "checked_at": 1797586285,
+      "checked_at": 1797610439,
       "release": {
         "assets": [
           {
@@ -215,7 +215,7 @@
       }
     },
     "t8y2/dbx": {
-      "checked_at": 1797586285,
+      "checked_at": 1797610439,
       "release": {
         "assets": [
           {
@@ -235,7 +235,7 @@
       }
     },
     "zed-industries/zed": {
-      "checked_at": 1797586285,
+      "checked_at": 1797610439,
       "release": {
         "assets": [],
         "draft": false,
