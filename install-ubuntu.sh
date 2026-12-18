@@ -2,7 +2,7 @@
 # Interactive Ubuntu desktop setup. Run with POSIX sh.
 set -eu
 
-INSTALLER_VERSION=0.8.21
+INSTALLER_VERSION=0.8.22
 STATE="$HOME/.local/state/ubuntu-init"
 TMP=""
 PLAN_ONLY=0
@@ -1009,8 +1009,74 @@ music_dl_install() {
   github_tui_install music-dl 'Music DL CLI' --version music_dl_configure
 }
 
+starship_configure() {
+  termihomo_configure_path || return 1
+  starship_cfg="${XDG_CONFIG_HOME:-$HOME/.config}/starship.toml"
+  if [ -f "$starship_cfg" ]; then
+    first_line=$(head -n 1 "$starship_cfg" 2>/dev/null || :)
+    case "$first_line" in
+      '# Managed by EnvKit'*) ;;
+      *)
+        if ! confirm_update "检测到已有自定义 $starship_cfg，是否覆盖为 EnvKit 的 funky 主题？" n; then
+          say "$starship_cfg：保留已有自定义配置。"
+          record_step_event skip
+          return 0
+        fi
+        cp -f "$starship_cfg" "$starship_cfg.bak" || return 1
+        say "已备份原配置到 $starship_cfg.bak"
+        ;;
+    esac
+  fi
+  mkdir -p "$(dirname "$starship_cfg")" || return 1
+  backup_user_file "$starship_cfg" || return 1
+  cat > "$TMP/starship.toml" <<'STARSHIPTOML' || return 1
+# Managed by EnvKit (funky theme)
+add_newline = false
+
+format = """
+╭─$directory─$username$hostname$status$git_branch$git_status
+╰─$character"""
+
+[directory]
+truncation_length = 0
+truncate_to_repo = false
+style = "none"
+format = '[\[](blue)[$path]($style)[\]](blue)'
+
+[username]
+show_always = true
+style_user = "none"
+style_root = "bold red"
+format = '[\[](blue)[$user]($style_user)'
+
+[hostname]
+ssh_only = false
+style = "none"
+format = '@[$hostname]($style)[\]](blue)'
+
+[status]
+disabled = false
+style = "none"
+format = '─[\[](blue)[$status]($style)[\]](blue)'
+success_symbol = "0"
+
+[git_branch]
+style = "none"
+format = '─[\[](blue)[$branch]($style)[\]](blue)'
+
+[git_status]
+style = "yellow"
+format = '([ $all_status$ahead_behind]($style))'
+
+[character]
+success_symbol = '[\[](blue)[:\)](green)[\]](blue) %'
+error_symbol = '[\[](blue)[:\(](red)[\]](blue) %'
+STARSHIPTOML
+  apply_user_config "$TMP/starship.toml" "$starship_cfg" || return 1
+}
+
 starship_install() {
-  github_tui_install starship Starship --version termihomo_configure_path
+  github_tui_install starship Starship --version starship_configure
 }
 
 music_dl_configure() {
@@ -1747,11 +1813,20 @@ PYCHATGPT
   printf 'ChatGPT 桌面客户端已安装，可从应用菜单打开并登录。\n'
 )
 
+antigravity_binary() {
+  if [ -x "$1/antigravity-app" ]; then
+    printf '%s\n' "$1/antigravity-app"
+  elif [ -x "$1/antigravity" ]; then
+    printf '%s\n' "$1/antigravity"
+  else
+    return 1
+  fi
+}
+
 # Ubuntu 24.04+ restricts user namespaces for unprofiled desktop apps.
 # Permit Chromium's namespace sandbox for this binary only (no SUID helper).
 antigravity_sandbox() (
-  binary=$1/antigravity
-  [ -x "$binary" ] || return 1
+  binary=$(antigravity_binary "$1") || return 1
   [ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || :)" = 1 ] || return 0
   command -v apparmor_parser >/dev/null 2>&1 || {
     warn '缺少 apparmor_parser，无法配置 Antigravity 桌面沙箱。'; return 1;
@@ -1851,7 +1926,9 @@ with tarfile.open(sys.argv[1]) as archive:
 PYAPPUNPACK
   [ "$?" -eq 0 ] || return 1
   set -- "$TMP/antigravity-app"/Antigravity-*
-  [ "$#" -eq 1 ] && [ -x "$1/antigravity" ] || return 1
+  [ "$#" -eq 1 ] || return 1
+  app_bin=$(antigravity_binary "$1") || return 1
+  app_bin_name=$(basename "$app_bin")
   destination="$HOME/.local/opt/antigravity-app-$available"
   [ ! -e "$destination" ] || { warn "目标目录已存在：$destination"; return 1; }
   mkdir -p "$HOME/.local/opt" "$HOME/.local/bin" "$HOME/.local/share/applications" || return 1
@@ -1865,7 +1942,7 @@ PYAPPUNPACK
     mv "$destination" "$1" || :
     return 1
   fi
-  ln -sfn "$destination/antigravity" "$launcher" || return 1
+  ln -sfn "$destination/$app_bin_name" "$launcher" || return 1
   printf 'antigravity-app %s\n' "$available" >> "$STATE/versions.log"
 )
 
@@ -2048,10 +2125,12 @@ git_current_branch() { git symbolic-ref --short HEAD 2>/dev/null }
 [ -r "$HOME/.git.plugin.zsh" ] && source "$HOME/.git.plugin.zsh"
 [ -r /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh ] && source /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh
 [ -r /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ] && source /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
-if command -v starship >/dev/null 2>&1; then
-  eval "$(starship init zsh)"
-elif [ -x "$HOME/.local/bin/starship" ]; then
-  eval "$("$HOME/.local/bin/starship" init zsh)"
+if [ "${TERM:-}" != dumb ]; then
+  if [ -x "$HOME/.local/bin/starship" ]; then
+    eval "$("$HOME/.local/bin/starship" init zsh)"
+  elif command -v starship >/dev/null 2>&1; then
+    eval "$(starship init zsh)"
+  fi
 fi
 # END ubuntu-init shell extras'''
 aliases = '''# BEGIN ubuntu-init shell aliases

@@ -191,6 +191,12 @@ func check(ctx context.Context, e entry, home, ubuntu string) result {
 			state.status = "启动脚本可更新"
 		}
 	}
+	if e.binary == "starship" && current == next {
+		if status := starshipConfigStatus(home); status != "" {
+			state.update = true
+			state.status = status
+		}
+	}
 	return state
 }
 
@@ -216,6 +222,10 @@ func releaseInstall(ctx context.Context, e entry, state result, home string, pro
 		}
 		return nil
 	}
+	if e.binary == "starship" && state.current == state.next &&
+		(state.status == "主题配置可更新" || state.status == starshipOverwriteStatus) {
+		return ensureStarshipConfig(home)
+	}
 	dir, err := os.MkdirTemp("", "envkit-download-*")
 	if err != nil {
 		return err
@@ -240,7 +250,13 @@ func releaseInstall(ctx context.Context, e entry, state result, home string, pro
 		return fmt.Errorf("二进制版本校验失败")
 	}
 	if e.binary != "music-dl" {
-		return os.Rename(staged, target)
+		if err := os.Rename(staged, target); err != nil {
+			return err
+		}
+		if e.binary == "starship" {
+			return ensureStarshipConfig(home)
+		}
+		return nil
 	}
 	if err := os.MkdirAll(filepath.Join(home, "Music", "music-dl"), 0755); err != nil {
 		return err
@@ -290,6 +306,124 @@ case "${1-}" in
   *) exec "$HOME/.local/bin/.music-dl" "$@" ;;
 esac
 `
+
+const starshipManagedPrefix = "# Managed by EnvKit"
+const starshipOverwriteStatus = "主题配置可覆盖（备份为 .bak）"
+
+const starshipFunkyConfig = `# Managed by EnvKit (funky theme)
+add_newline = false
+
+format = """
+╭─$directory─$username$hostname$status$git_branch$git_status
+╰─$character"""
+
+[directory]
+truncation_length = 0
+truncate_to_repo = false
+style = "none"
+format = '[\[](blue)[$path]($style)[\]](blue)'
+
+[username]
+show_always = true
+style_user = "none"
+style_root = "bold red"
+format = '[\[](blue)[$user]($style_user)'
+
+[hostname]
+ssh_only = false
+style = "none"
+format = '@[$hostname]($style)[\]](blue)'
+
+[status]
+disabled = false
+style = "none"
+format = '─[\[](blue)[$status]($style)[\]](blue)'
+success_symbol = "0"
+
+[git_branch]
+style = "none"
+format = '─[\[](blue)[$branch]($style)[\]](blue)'
+
+[git_status]
+style = "yellow"
+format = '([ $all_status$ahead_behind]($style))'
+
+[character]
+success_symbol = '[\[](blue)[:\)](green)[\]](blue) %'
+error_symbol = '[\[](blue)[:\(](red)[\]](blue) %'
+`
+
+func starshipConfigPath(home string) string {
+	if config := os.Getenv("XDG_CONFIG_HOME"); config != "" {
+		return filepath.Join(config, "starship.toml")
+	}
+	return filepath.Join(home, ".config", "starship.toml")
+}
+
+func starshipConfigStatus(home string) string {
+	data, err := os.ReadFile(starshipConfigPath(home))
+	if os.IsNotExist(err) {
+		return "主题配置可更新"
+	}
+	if err != nil {
+		return ""
+	}
+	content := string(data)
+	if !strings.HasPrefix(content, starshipManagedPrefix) {
+		return starshipOverwriteStatus
+	}
+	if content != starshipFunkyConfig {
+		return "主题配置可更新"
+	}
+	return ""
+}
+
+func ensureStarshipConfig(home string) error {
+	cfg := starshipConfigPath(home)
+	if data, err := os.ReadFile(cfg); err == nil {
+		content := string(data)
+		if content == starshipFunkyConfig {
+			return nil
+		}
+		if !strings.HasPrefix(content, starshipManagedPrefix) {
+			if err := os.WriteFile(cfg+".bak", data, 0644); err != nil {
+				return err
+			}
+		}
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	dir := filepath.Dir(cfg)
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, ".envkit-starship-*")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmp.Name()
+	keep := false
+	defer func() {
+		tmp.Close()
+		if !keep {
+			os.Remove(tmpPath)
+		}
+	}()
+	if _, err := tmp.WriteString(starshipFunkyConfig); err != nil {
+		return err
+	}
+	if err := tmp.Chmod(0644); err != nil {
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpPath, cfg); err != nil {
+		return err
+	}
+	keep = true
+	return nil
+}
 
 const chatGPTRepository = "https://persistent.oaistatic.com/codex-app-prod/linux/deb"
 

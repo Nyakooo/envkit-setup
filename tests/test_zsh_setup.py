@@ -234,7 +234,8 @@ getent() { printf 'test:x:1000:1000::%s:%s\n' "$HOME" "$(command -v zsh)"; }
 refresh_zsh_env() { :; }
 zsh_setup
 zsh_customize
-zsh -f -c 'source "$HOME/.zshrc"; [[ "$STARSHIP_INIT_OK" = 1 && "${aliases[ra]}" = ranger && "${aliases[tick]}" = "$HOME/.local/bin/ticktop" && "${aliases[gst]}" = "git status" ]] && typeset -f git_current_branch >/dev/null'
+TERM=xterm-256color zsh -f -c 'source "$HOME/.zshrc"; [[ "$STARSHIP_INIT_OK" = 1 && "${aliases[ra]}" = ranger && "${aliases[tick]}" = "$HOME/.local/bin/ticktop" && "${aliases[gst]}" = "git status" ]] && typeset -f git_current_branch >/dev/null'
+TERM=dumb zsh -f -c 'source "$HOME/.zshrc"; [[ -z "${STARSHIP_INIT_OK:-}" ]]'
 mkdir -p "$HOME/.local/bin"
 printf '#!/bin/sh\necho before-update\n' > "$HOME/.local/bin/termihomo"
 chmod +x "$HOME/.local/bin/termihomo"
@@ -246,6 +247,46 @@ zsh -f -c 'source "$HOME/.zshrc"; eval ter' | grep -qx after-update
 '''
             result = subprocess.run(['sh', '-c', code], env=env, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_starship_configure_writes_funky_config_and_preserves_custom(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            env = dict(os.environ, HOME=tmp)
+            env.pop('XDG_CONFIG_HOME', None)
+            env.pop('ZDOTDIR', None)
+            code = FUNCTIONS + '''
+TMP="$HOME/tmp"; mkdir -p "$TMP" "$STATE"
+starship_configure
+starship_configure
+'''
+            result = subprocess.run(['sh', '-c', code], env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            cfg = home / '.config/starship.toml'
+            self.assertTrue(cfg.is_file())
+            content = cfg.read_text()
+            self.assertIn('# Managed by EnvKit (funky theme)', content)
+            self.assertIn('╭─$directory─$username$hostname$status$git_branch$git_status', content)
+            self.assertIn('╰─$character', content)
+
+            custom = '# Custom starship config\nadd_newline = true\n'
+            cfg.write_text(custom)
+            result = subprocess.run(['sh', '-c', code], input='n\n', env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn('是否覆盖为 EnvKit 的 funky 主题？ [y/N]', result.stdout)
+            self.assertEqual(cfg.read_text(), custom)
+
+            result = subprocess.run(['sh', '-c', code], input='y\n', env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn('# Managed by EnvKit (funky theme)', cfg.read_text())
+            bak = home / '.config/starship.toml.bak'
+            self.assertEqual(bak.read_text(), custom)
+
+            custom2 = '# Second custom starship config\nadd_newline = false\n'
+            cfg.write_text(custom2)
+            result = subprocess.run(['sh', '-c', code], input='y\n', env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(bak.read_text(), custom2)
+            self.assertIn('# Managed by EnvKit (funky theme)', cfg.read_text())
 
     def test_missing_component_never_writes_customization(self):
         for missing in ['autosuggestions', 'syntax', 'git_plugin', 'starship']:

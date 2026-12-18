@@ -39,10 +39,13 @@ class AntigravityTests(unittest.TestCase):
     def test_update_with_missing_old_icon(self):
         self.check_install(updating=True)
 
+    def test_install_supports_renamed_antigravity_app_binary(self):
+        self.check_install(updating=True, binary_name='antigravity-app')
+
     def test_invalid_new_icon_preserves_old_launcher(self):
         self.check_install(updating=True, valid_icon=False)
 
-    def check_install(self, updating=False, valid_icon=True):
+    def check_install(self, updating=False, valid_icon=True, binary_name='antigravity'):
         with tempfile.TemporaryDirectory(prefix='antigravity test ') as tmp:
             root = Path(tmp)
             app = root / 'fixture/Antigravity-x64'
@@ -62,7 +65,7 @@ class AntigravityTests(unittest.TestCase):
                 (old_binary.parent / '.envkit-version').write_text('2.7.0\n')
                 launcher.parent.mkdir(parents=True)
                 launcher.symlink_to(old_binary)
-            binary = app / 'antigravity'
+            binary = app / binary_name
             binary.write_text('#!/bin/sh\nexit 0\n')
             binary.chmod(0o755)
             with tarfile.open(root / 'fixture.tar.gz', 'w:gz') as archive:
@@ -140,14 +143,15 @@ antigravity_app
             self.assertEqual((root / '.local/bin/antigravity').resolve(), app / 'antigravity')
 
     def test_sandbox_profile_validated_installed_and_loaded(self):
-        with tempfile.TemporaryDirectory(prefix='antigravity sandbox ') as tmp:
-            root = Path(tmp)
-            app = root / 'app'
-            app.mkdir()
-            binary = app / 'antigravity'
-            binary.write_text('#!/bin/sh\nexit 0\n')
-            binary.chmod(0o755)
-            code = FUNCTIONS + '''
+        for name in ('antigravity', 'antigravity-app'):
+            with self.subTest(binary=name), tempfile.TemporaryDirectory(prefix='antigravity sandbox ') as tmp:
+                root = Path(tmp)
+                app = root / 'app'
+                app.mkdir()
+                binary = app / name
+                binary.write_text('#!/bin/sh\nexit 0\n')
+                binary.chmod(0o755)
+                code = FUNCTIONS + '''
 trap - EXIT
 TMP="$1"
 sysctl() { echo 1; }
@@ -155,15 +159,15 @@ apparmor_parser() { :; }
 sudo() { printf '%s\\n' "$*" >> "$TMP/sudo.log"; }
 antigravity_sandbox "$TMP/app"
 '''
-            script = Path(tmp) / 'test.sh'
-            script.write_text(code)
-            result = subprocess.run(['sh', str(script), tmp], capture_output=True, text=True)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            profile = (root / 'antigravity-apparmor').read_text()
-            self.assertIn(f'"{binary}" flags=(unconfined)', profile)
-            self.assertIn('  userns,', profile)
-            calls = (root / 'sudo.log').read_text().splitlines()
-            self.assertEqual(len(calls), 3)
-            self.assertTrue(calls[0].startswith('apparmor_parser -Q -T '))
-            self.assertTrue(calls[1].startswith('install -m 0644 '))
-            self.assertTrue(calls[2].startswith('apparmor_parser -r /etc/apparmor.d/ubuntu-init-antigravity-'))
+                script = Path(tmp) / 'test.sh'
+                script.write_text(code)
+                result = subprocess.run(['sh', str(script), tmp], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                profile = (root / 'antigravity-apparmor').read_text()
+                self.assertIn(f'"{binary}" flags=(unconfined)', profile)
+                self.assertIn('  userns,', profile)
+                calls = (root / 'sudo.log').read_text().splitlines()
+                self.assertEqual(len(calls), 3)
+                self.assertTrue(calls[0].startswith('apparmor_parser -Q -T '))
+                self.assertTrue(calls[1].startswith('install -m 0644 '))
+                self.assertTrue(calls[2].startswith('apparmor_parser -r /etc/apparmor.d/ubuntu-init-antigravity-'))

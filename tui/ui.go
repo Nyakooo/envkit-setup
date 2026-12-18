@@ -814,7 +814,11 @@ func (m *model) View() string {
 					lines = append(lines, fmt.Sprintf("另有 %d 项", len(m.pending)-n))
 					break
 				}
-				lines = append(lines, catalog[i].name+"  "+m.rows[i].current+" → "+m.rows[i].next)
+				line := catalog[i].name + "  " + m.rows[i].current + " → " + m.rows[i].next
+				if catalog[i].binary == "starship" && starshipConfigStatus(m.home) == starshipOverwriteStatus {
+					line += "（覆盖自定义 starship.toml，原配置备份为 .bak）"
+				}
+				lines = append(lines, line)
 			}
 		}
 		return header + "\n" + panel(m.width, "确认操作", lines)
