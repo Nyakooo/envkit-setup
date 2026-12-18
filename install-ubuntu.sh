@@ -2,7 +2,7 @@
 # Interactive Ubuntu desktop setup. Run with POSIX sh.
 set -eu
 
-INSTALLER_VERSION=0.8.23
+INSTALLER_VERSION=0.8.24
 STATE="$HOME/.local/state/ubuntu-init"
 TMP=""
 PLAN_ONLY=0
@@ -2123,8 +2123,31 @@ extras = '''# BEGIN ubuntu-init shell extras
 HISTFILE="${HISTFILE:-$HOME/.zsh_history}"
 HISTSIZE=50000
 SAVEHIST=50000
-setopt append_history share_history hist_ignore_dups hist_ignore_space
+setopt append_history share_history hist_ignore_dups hist_ignore_space auto_cd
+autoload -Uz up-line-or-beginning-search down-line-or-beginning-search
+zle -N up-line-or-beginning-search
+zle -N down-line-or-beginning-search
+bindkey '^[[A' up-line-or-beginning-search
+bindkey '^[[B' down-line-or-beginning-search
+bindkey '^[OA' up-line-or-beginning-search
+bindkey '^[OB' down-line-or-beginning-search
+bindkey '^[[H' beginning-of-line
+bindkey '^[OH' beginning-of-line
+bindkey '^[[F' end-of-line
+bindkey '^[OF' end-of-line
+bindkey '^[[3~' delete-char
+bindkey '^[[1;5C' forward-word
+bindkey '^[[1;5D' backward-word
+bindkey '^[[Z' reverse-menu-complete
 autoload -Uz compinit && compinit
+zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}'
+zstyle ':completion:*' menu select
+zstyle ':completion:*' list-colors "${(s.:.)LS_COLORS}"
+alias ls='ls --color=auto'
+alias grep='grep --color=auto'
+alias ll='ls -alF'
+alias la='ls -A'
+alias l='ls -CF'
 git_current_branch() { git symbolic-ref --short HEAD 2>/dev/null }
 [ -r "$HOME/.git.plugin.zsh" ] && source "$HOME/.git.plugin.zsh"
 [ -r /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh ] && source /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh
