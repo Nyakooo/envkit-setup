@@ -2,7 +2,7 @@
 # Interactive Ubuntu desktop setup. Run with POSIX sh.
 set -eu
 
-INSTALLER_VERSION=0.8.22
+INSTALLER_VERSION=0.8.23
 STATE="$HOME/.local/state/ubuntu-init"
 TMP=""
 PLAN_ONLY=0
@@ -2120,6 +2120,10 @@ if omz_found:
     s = re.sub(r'(?m)^[ \t]*plugins=\([^)]*\)[ \t]*\n?', '', s)
 s = re.sub(r'\n{3,}', '\n\n', s)
 extras = '''# BEGIN ubuntu-init shell extras
+HISTFILE="${HISTFILE:-$HOME/.zsh_history}"
+HISTSIZE=50000
+SAVEHIST=50000
+setopt append_history share_history hist_ignore_dups hist_ignore_space
 autoload -Uz compinit && compinit
 git_current_branch() { git symbolic-ref --short HEAD 2>/dev/null }
 [ -r "$HOME/.git.plugin.zsh" ] && source "$HOME/.git.plugin.zsh"

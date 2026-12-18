@@ -234,7 +234,7 @@ getent() { printf 'test:x:1000:1000::%s:%s\n' "$HOME" "$(command -v zsh)"; }
 refresh_zsh_env() { :; }
 zsh_setup
 zsh_customize
-TERM=xterm-256color zsh -f -c 'source "$HOME/.zshrc"; [[ "$STARSHIP_INIT_OK" = 1 && "${aliases[ra]}" = ranger && "${aliases[tick]}" = "$HOME/.local/bin/ticktop" && "${aliases[gst]}" = "git status" ]] && typeset -f git_current_branch >/dev/null'
+TERM=xterm-256color zsh -f -c 'source "$HOME/.zshrc"; [[ "$HISTFILE" = "$HOME/.zsh_history" && "$HISTSIZE" -ge 10000 && "$SAVEHIST" -ge 10000 && -o share_history && "$STARSHIP_INIT_OK" = 1 && "${aliases[ra]}" = ranger && "${aliases[tick]}" = "$HOME/.local/bin/ticktop" && "${aliases[gst]}" = "git status" ]] && typeset -f git_current_branch >/dev/null'
 TERM=dumb zsh -f -c 'source "$HOME/.zshrc"; [[ -z "${STARSHIP_INIT_OK:-}" ]]'
 mkdir -p "$HOME/.local/bin"
 printf '#!/bin/sh\necho before-update\n' > "$HOME/.local/bin/termihomo"
