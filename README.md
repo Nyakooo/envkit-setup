@@ -74,7 +74,7 @@ FlClash 默认选中，使用规则模式并关闭 TUN；Termihomo 按界面提�
 | 终端工具 | `zsh`、`vim`、`htop`、`fzf`、`ranger`、`net-tools`、`tmux` | 自动检查安装 |
 | [Termune](https://github.com/Nyakooo/termune) | 飞牛 NAS 终端音乐播放器，安装到 `~/.local/bin/termune` | 第二阶段自动检查安装，支持 `amd64`、`arm64` |
 | [Music DL CLI](https://github.com/guohuiyuan/go-music-dl) | 运行 `music-dl` 搜索和下载音乐，默认保存到 `~/Music/music-dl`，程序数据放在其中的 `data/` | EnvKit 软件列表和 Ubuntu 初始化第二阶段均可安装，支持 `amd64`、`arm64` |
-| Zsh 配置 | Oh My Zsh、funky 主题、git 插件、zsh-autosuggestions、zsh-syntax-highlighting | 自动配置，设为默认 Shell |
+| Zsh 配置 | [Starship](https://starship.rs/) 提示符、`zsh-autosuggestions`、`zsh-syntax-highlighting`、`~/.git.plugin.zsh` | 自动配置，设为默认 Shell；支持 `amd64`、`arm64` |
 | Vim 配置 | 语法高亮、行号、搜索、移动与保存快捷键 | 自动配置 |
 | Git 身份 | 全局 `user.name`、`user.email` | 已配置则直接跳过，仅缺失项必填；邮箱只输入一次，使用 GitHub 已绑定邮箱或 noreply 邮箱 |
 | SSH 密钥 | Ed25519 密钥，复用上述邮箱 | Git 配置完成后生成；识别到已有私钥则跳过，默认路径残留无效文件时保留并提示处理，路径和密码交互输入 |
@@ -86,7 +86,7 @@ FlClash 默认选中，使用规则模式并关闭 TUN；Termihomo 按界面提�
 | Docker | Docker CE、CLI、containerd、Compose、Buildx | 自动安装并启用服务；替换冲突包前询问 |
 | Docker 镜像加速 | 毫秒镜像、DaoCloud、DockerProxy、1Panel、轩辕节点 | 匿名测速，选取通过校验的最快至多三个入口 |
 
-Ticktop、Termune 和 Music DL CLI 从 GitHub Release 获取最新正式版并校验 SHA-256，重跑时检查版本，有更新先询问。
+Ticktop、Termune、Music DL CLI 和 Starship 从 GitHub Release 获取最新正式版并校验 SHA-256，重跑时检查版本，有更新先询问。
 
 DSH 需要 Node.js 24.9.0 或更新版本和 npm。EnvKit 优先使用 nvm 的默认 Node.js，也可使用 `PATH` 中的 npm。两个入口均检查 npm 上 `latest` 标签对应的版本后全局安装。手动安装可运行 `npm install -g @deepseek-ai/dsh@latest`，安装后通过 `dsh` 启动。
 

@@ -25,15 +25,23 @@ refresh_zsh_env() { :; }
     def test_vim_zsh_and_proxy_files_unchanged_then_missing_config_repaired(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
-            (home / '.oh-my-zsh/themes').mkdir(parents=True)
-            (home / '.oh-my-zsh/themes/funky.zsh-theme').touch()
-            for name in ['zsh-autosuggestions', 'zsh-syntax-highlighting']:
-                plugin = home / '.oh-my-zsh/custom/plugins' / name
-                plugin.mkdir(parents=True)
-                (plugin / (name + '.plugin.zsh')).touch()
-            (home / '.zshrc').write_text('ZSH_THEME="robbyrussell"\nplugins=(git)\nsource $ZSH/oh-my-zsh.sh\n')
+            autosug = home / 'autosug.zsh'
+            syntax = home / 'syntax.zsh'
+            autosug.write_text('# autosug\n')
+            syntax.write_text('# syntax\n')
+            (home / '.git.plugin.zsh').write_text("alias gst='git status'\n")
+            starship = home / '.local/bin/starship'
+            starship.parent.mkdir(parents=True)
+            starship.write_text('#!/bin/sh\necho "starship 1.0.0"\n')
+            starship.chmod(0o755)
+            (home / '.zshrc').write_text('export MY_SETTING=keep\n')
             (home / '.profile').write_text('export KEEP_ME=yes\n')
-            command = 'vim_setup\nzsh_customize\ncleanup_legacy_proxy_env\n'
+            command = (
+                f'ZSH_AUTOSUGGESTIONS_SCRIPT="{autosug}" '
+                f'ZSH_SYNTAX_HIGHLIGHTING_SCRIPT="{syntax}" '
+                'zsh_customize\n'
+                'vim_setup\ncleanup_legacy_proxy_env\n'
+            )
             self.shell(home, command)
             files = [home / name for name in ['.vimrc', '.zshrc', '.profile']]
             before = [(p.read_bytes(), p.stat().st_mtime_ns, p.stat().st_ino) for p in files]

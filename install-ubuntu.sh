@@ -2,7 +2,7 @@
 # Interactive Ubuntu desktop setup. Run with POSIX sh.
 set -eu
 
-INSTALLER_VERSION=0.8.17
+INSTALLER_VERSION=0.8.21
 STATE="$HOME/.local/state/ubuntu-init"
 TMP=""
 PLAN_ONLY=0
@@ -805,13 +805,12 @@ EOF
 
 refresh_zsh_env() {
   refresh_zrc="${ZDOTDIR:-$HOME}/.zshrc"
-  [ -r "$refresh_zrc" ] || { say '尚无 .zshrc，待官方 Oh My Zsh 安装器创建后加载。'; return 0; }
+  [ -r "$refresh_zrc" ] || { say '尚无 .zshrc，跳过加载。'; return 0; }
   say "自动 source $refresh_zrc，并同步后续安装所需环境"
   # Each allowed value ends with a sentinel to preserve trailing newlines.
   env_dir=$(mktemp -d "$TMP/zsh-env.XXXXXX") || return 1
   env_keys='PATH NVM_DIR NVM_BIN NVM_INC http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY no_proxy NO_PROXY'
-  DISABLE_AUTO_UPDATE=true zsh -d -f -i +m -c '
-    zstyle ":omz:update" mode disabled
+  zsh -d -f -i +m -c '
     source "$1" || exit 1
     umask 077
     /usr/bin/python3 - "${@:2}" <<"PYENV"
@@ -1010,6 +1009,10 @@ music_dl_install() {
   github_tui_install music-dl 'Music DL CLI' --version music_dl_configure
 }
 
+starship_install() {
+  github_tui_install starship Starship --version termihomo_configure_path
+}
+
 music_dl_configure() {
   mkdir -p "$HOME/Music/music-dl" || return 1
   cat > "$TMP/music-dl-launcher" <<'EOF' || return 1
@@ -1031,6 +1034,8 @@ github_tui_install() (
   if [ "$tool" = music-dl ]; then
     repo=guohuiyuan/go-music-dl
     target="$HOME/.local/bin/.music-dl"
+  elif [ "$tool" = starship ]; then
+    repo=starship/starship
   fi
   say "查询 $label 最新正式版"
   download "https://api.github.com/repos/$repo/releases/latest" "$TMP/$tool-release.json" || return 1
@@ -1046,6 +1051,7 @@ name = {
     'termihomo': 'termihomo-linux-' + sys.argv[2] + '.tar.gz',
     'ticktop': 'ticktop-' + arch + '-unknown-linux-musl.tar.gz',
     'termune': 'termune-' + arch + '-unknown-linux-gnu',
+    'starship': 'starship-' + arch + '-unknown-linux-musl.tar.gz',
     'music-dl': 'go-music-dl_linux_' + sys.argv[2] + '.tar.gz',
 }[tool]
 asset = next((a for a in release.get('assets', []) if a['name'] == name), None)
@@ -1961,79 +1967,101 @@ PYVIMRC
   printf 'Vim 配置已验证：%s/.vimrc\n' "$HOME"
 }
 
+zsh_git_plugin_install() {
+  say '下载 Git 快捷命令插件（~/.git.plugin.zsh）'
+  download https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/plugins/git/git.plugin.zsh "$TMP/git.plugin.zsh" || return 1
+  [ -s "$TMP/git.plugin.zsh" ] || { warn '下载的 git.plugin.zsh 为空。'; return 1; }
+  zsh -n "$TMP/git.plugin.zsh" || { warn 'git.plugin.zsh 语法校验失败。'; return 1; }
+  backup_user_file "$HOME/.git.plugin.zsh" || return 1
+  apply_user_config "$TMP/git.plugin.zsh" "$HOME/.git.plugin.zsh" || return 1
+}
+
 zsh_configure() {
   zrc="${ZDOTDIR:-$HOME}/.zshrc"
-  template="$HOME/.oh-my-zsh/templates/zshrc.zsh-template"
-  # The official installer creates the initial configuration when not installed yet.
-  [ -r "$template" ] || return 0
-  mkdir -p "$(dirname "$zrc")" || return 1
-  backup_user_file "$zrc" || return 1
-  python3 - "$zrc" "$template" <<'PYZSH'
+  [ -f "$zrc" ] || return 0
+  python3 - "$zrc" <<'PYZSH'
 from pathlib import Path
 import re, sys
-p, template = map(Path, sys.argv[1:])
-s = p.read_text() if p.exists() else ''
+p = Path(sys.argv[1])
+s = p.read_text()
 begin, end = '# BEGIN ubuntu-init zsh', '# END ubuntu-init zsh'
 if s.count(begin) != s.count(end):
     raise SystemExit('旧 zsh 配置块不完整，保留原文件。')
-if begin in s:
-    # Retire only our generated settings; keep user/nvm content outside the block.
-    remaining = re.sub(re.escape(begin) + r'.*?' + re.escape(end) + r'\n?', '', s, flags=re.S).strip()
-    s = template.read_text()
-    if remaining:
-        s = s.rstrip() + '\n\n' + remaining + '\n'
-elif not p.exists():
-    s = template.read_text()
-else:
-    # An existing user configuration belongs to the user, including its comments.
+if begin not in s:
     raise SystemExit(0)
-p.with_name(p.name + '.ubuntu-init.tmp').write_text(s)
+# Retire only our generated settings; keep user/nvm content outside the block.
+remaining = re.sub(re.escape(begin) + r'.*?' + re.escape(end) + r'\n?', '', s, flags=re.S).strip()
+out = (remaining + '\n') if remaining else ''
+p.with_name(p.name + '.ubuntu-init.tmp').write_text(out)
 PYZSH
   [ "$?" -eq 0 ] || return 1
   [ -f "$zrc.ubuntu-init.tmp" ] || { record_step_event skip; return 0; }
+  backup_user_file "$zrc" || return 1
   zsh -n "$zrc.ubuntu-init.tmp" || return 1
   apply_user_config "$zrc.ubuntu-init.tmp" "$zrc" || return 1
 }
 
 zsh_customize() {
   zrc="${ZDOTDIR:-$HOME}/.zshrc"
-  [ -r "$HOME/.oh-my-zsh/themes/funky.zsh-theme" ] || { warn '缺少 funky 主题，未写入自定义配置。'; return 1; }
-  for plugin in zsh-autosuggestions zsh-syntax-highlighting; do
-    [ -r "$HOME/.oh-my-zsh/custom/plugins/$plugin/$plugin.plugin.zsh" ] || {
-      warn "$plugin 尚未安装，未写入自定义配置。"; return 1;
-    }
-  done
+  [ -r "${ZSH_AUTOSUGGESTIONS_SCRIPT:-/usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh}" ] || {
+    warn 'zsh-autosuggestions 尚未安装，未写入自定义配置。'; return 1
+  }
+  [ -r "${ZSH_SYNTAX_HIGHLIGHTING_SCRIPT:-/usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh}" ] || {
+    warn 'zsh-syntax-highlighting 尚未安装，未写入自定义配置。'; return 1
+  }
+  [ -r "$HOME/.git.plugin.zsh" ] || {
+    warn '缺少 ~/.git.plugin.zsh，未写入自定义配置。'; return 1
+  }
+  command -v starship >/dev/null 2>&1 || [ -x "$HOME/.local/bin/starship" ] || {
+    warn 'Starship 尚未安装，未写入自定义配置。'; return 1
+  }
+  mkdir -p "$(dirname "$zrc")" || return 1
   backup_user_file "$zrc" || return 1
   python3 - "$zrc" <<'PYEXTRAS'
 from pathlib import Path
 import re, sys
 p = Path(sys.argv[1])
-s = p.read_text()
-begin, end = '# BEGIN ubuntu-init shell extras', '# END ubuntu-init shell extras'
-if s.count(begin) != s.count(end):
-    raise SystemExit('自定义配置块不完整，保留原文件。')
-s = re.sub(re.escape(begin) + r'.*?' + re.escape(end) + r'\n*', '', s, flags=re.S)
-# Update the native theme field and keep all of its surrounding documentation.
-s, count = re.subn(r'(?m)^ZSH_THEME=.*$', 'ZSH_THEME="funky"', s)
-if not count:
-    s = 'ZSH_THEME="funky"\n' + s
-# Merge plugins immediately before OMZ loads, after the native plugins=(...) field.
-block = begin + r'''
-typeset -ga plugins
-plugins+=(git zsh-autosuggestions zsh-syntax-highlighting)
-typeset -U plugins
-''' + end + '\n'
-source = re.search(r'(?m)^[ \t]*(?:source|\.)[ \t]+[^\n;]*oh-my-zsh\.sh[^\n]*$', s)
-if source is None:
-    raise SystemExit('未找到 Oh My Zsh 加载入口，未写入配置。')
-s = s[:source.start()] + block + '\n' + s[source.start():]
-# Put aliases after OMZ so its libraries cannot overwrite them.
-begin, end = '# BEGIN ubuntu-init shell aliases', '# END ubuntu-init shell aliases'
-if s.count(begin) != s.count(end):
-    raise SystemExit('别名配置块不完整，保留原文件。')
-s = re.sub(re.escape(begin) + r'.*?' + re.escape(end) + r'\n?', '', s, flags=re.S)
-s = s.rstrip() + '\n\n' + begin + "\nalias ra='ranger'\nalias ter=\"$HOME/.local/bin/termihomo\"\nalias tick=\"$HOME/.local/bin/ticktop\"\n" + end + '\n'
-p.with_name(p.name + '.ubuntu-init.tmp').write_text(s)
+s = p.read_text() if p.exists() else ''
+for begin, end, label in [
+    ('# BEGIN ubuntu-init zsh', '# END ubuntu-init zsh', '旧 zsh 配置块'),
+    ('# BEGIN ubuntu-init shell extras', '# END ubuntu-init shell extras', '自定义配置块'),
+    ('# BEGIN ubuntu-init shell aliases', '# END ubuntu-init shell aliases', '别名配置块'),
+]:
+    if s.count(begin) != s.count(end):
+        raise SystemExit(label + '不完整，保留原文件。')
+    s = re.sub(re.escape(begin) + r'.*?' + re.escape(end) + r'\n?', '', s, flags=re.S)
+omz_found = False
+for pattern in (
+    r'(?m)^[ \t]*(?:export[ \t]+)?ZSH=[^\n]*oh-my-zsh[^\n]*\n?',
+    r'(?m)^[ \t]*(?:export[ \t]+)?ZSH_THEME=[^\n]*\n?',
+    r'(?m)^[ \t]*(?:source|\.)[ \t]+[^\n;]*oh-my-zsh\.sh[^\n]*\n?',
+):
+    s, count = re.subn(pattern, '', s)
+    if count:
+        omz_found = True
+if omz_found:
+    s = re.sub(r'(?m)^[ \t]*plugins=\([^)]*\)[ \t]*\n?', '', s)
+s = re.sub(r'\n{3,}', '\n\n', s)
+extras = '''# BEGIN ubuntu-init shell extras
+autoload -Uz compinit && compinit
+git_current_branch() { git symbolic-ref --short HEAD 2>/dev/null }
+[ -r "$HOME/.git.plugin.zsh" ] && source "$HOME/.git.plugin.zsh"
+[ -r /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh ] && source /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh
+[ -r /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ] && source /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
+if command -v starship >/dev/null 2>&1; then
+  eval "$(starship init zsh)"
+elif [ -x "$HOME/.local/bin/starship" ]; then
+  eval "$("$HOME/.local/bin/starship" init zsh)"
+fi
+# END ubuntu-init shell extras'''
+aliases = '''# BEGIN ubuntu-init shell aliases
+alias ra='ranger'
+alias ter="$HOME/.local/bin/termihomo"
+alias tick="$HOME/.local/bin/ticktop"
+# END ubuntu-init shell aliases'''
+body = s.strip()
+parts = [body, extras, aliases] if body else [extras, aliases]
+p.with_name(p.name + '.ubuntu-init.tmp').write_text('\n\n'.join(parts) + '\n')
 PYEXTRAS
   [ "$?" -eq 0 ] || return 1
   zsh -n "$zrc.ubuntu-init.tmp" || return 1
@@ -2042,8 +2070,7 @@ PYEXTRAS
 
 validate_zsh_startup() {
   # Nested interactive shells must not take control of the installer's terminal.
-  DISABLE_AUTO_UPDATE=true zsh -d -f -i +m -c '
-    zstyle ":omz:update" mode disabled
+  zsh -d -f -i +m -c '
     source "$1" || exit 1
     [[ -n "$ZSH_VERSION" ]]
   ' ubuntu-init "${ZDOTDIR:-$HOME}/.zshrc" </dev/null
@@ -2051,27 +2078,13 @@ validate_zsh_startup() {
 
 zsh_setup() {
   command -v zsh >/dev/null 2>&1 || { warn 'zsh 尚未安装，保留当前默认 shell。'; return 1; }
-  if [ ! -d "$HOME/.oh-my-zsh" ]; then
-    say '使用 Oh My Zsh 官方安装器和原生默认配置'
-    backup_user_file "${ZDOTDIR:-$HOME}/.zshrc" || return 1
-    download https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh "$TMP/ohmyzsh-install.sh" || return 1
-    ZSH="$HOME/.oh-my-zsh" RUNZSH=no CHSH=no KEEP_ZSHRC=yes \
-      sh "$TMP/ohmyzsh-install.sh" || return 1
-    record_step_event change
-    record_step_event "install	Oh My Zsh（官方安装器）"
-  else
-    git_update "$HOME/.oh-my-zsh" https://github.com/ohmyzsh/ohmyzsh.git || return 1
-  fi
+  say '安装 Zsh 插件（zsh-autosuggestions、zsh-syntax-highlighting）'
+  apt install -y --no-install-recommends zsh-autosuggestions zsh-syntax-highlighting || return 1
+  starship_install || return 1
+  zsh_git_plugin_install || return 1
   zsh_configure || return 1
-  say '下载或更新插件，完成后再写入主题、插件和别名配置'
-  custom="$HOME/.oh-my-zsh/custom/plugins"
-  mkdir -p "$custom" || return 1
-  for plugin in zsh-autosuggestions zsh-syntax-highlighting; do
-    git_update "$custom/$plugin" "https://github.com/zsh-users/$plugin.git" || return 1
-  done
   zsh_customize || return 1
-  [ -r "$HOME/.oh-my-zsh/oh-my-zsh.sh" ] || return 1
-  say '验证 zsh 交互启动、主题和插件加载'
+  say '验证 zsh 交互启动、Starship 和插件加载'
   validate_zsh_startup || return 1
   zsh_path=$(command -v zsh) || return 1
   login_shell=$(getent passwd "$(id -un)" | cut -d: -f7)
@@ -2922,7 +2935,7 @@ initialization_steps() {
   fi
   optional Ticktop ticktop_install
   run_step 'APT 索引' apt_update || die '通过代理刷新 APT 索引失败，请处理后重新运行。'
-  say '准备 zsh，保留用户配置，已有旧脚本配置迁移到官方模板'
+  say '准备 zsh，保留用户配置，清理旧脚本生成块'
   run_step 'zsh 软件包' apt install -y --no-install-recommends zsh || die 'zsh 安装失败，无法继续配置环境。'
   run_step '.zshrc 配置' zsh_configure || die '.zshrc 准备失败。'
   run_step '终端环境清理和加载' cleanup_legacy_proxy_env || die '旧代理配置清理或 .zshrc 加载失败。'
@@ -2932,7 +2945,7 @@ initialization_steps() {
   optional Mole mole_install
   optional 'Git 配置与 SSH 密钥' git_ssh_key_setup
   optional 'Vim 配置' vim_setup
-  optional 'Oh My Zsh' zsh_setup
+  optional 'Zsh 与 Starship' zsh_setup
   optional 'Caps/Esc 互换（keyd）' keyboard_setup
   optional 'Flameshot 截图' screenshot_setup
   optional Chrome chrome

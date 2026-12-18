@@ -89,34 +89,36 @@ class ZshSetupTests(unittest.TestCase):
                     process.kill()
                     process.wait()
 
-    def test_official_template_and_migration_preserve_comments_and_user_content(self):
-        for previous in [None, '# BEGIN ubuntu-init zsh\nZSH_THEME=funky\nalias ra=ranger\n# END ubuntu-init zsh\nexport MY_SETTING=keep\n']:
-            with self.subTest(previous=previous), tempfile.TemporaryDirectory() as tmp:
-                home = Path(tmp)
-                template = home / '.oh-my-zsh/templates/zshrc.zsh-template'
-                template.parent.mkdir(parents=True)
-                original = '# Official template comments\n# Theme selection documentation\nZSH_THEME="robbyrussell"\nplugins=(git)\n'
-                template.write_text(original)
-                if previous is not None:
-                    (home / '.zshrc').write_text(previous)
-                env = dict(os.environ, HOME=tmp)
-                env.pop('ZDOTDIR', None)
-                result = subprocess.run(['sh', '-c', FUNCTIONS + '\nmkdir -p "$STATE"\nzsh_configure\nzsh_configure'], env=env, capture_output=True, text=True)
-                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                actual = (home / '.zshrc').read_text()
-                self.assertTrue(actual.startswith(original))
-                self.assertEqual(actual.count('# Official template comments'), 1)
-                self.assertNotIn('funky', actual)
-                self.assertNotIn('alias ra', actual)
-                if previous is not None:
-                    self.assertIn('export MY_SETTING=keep', actual)
+    def test_zsh_configure_strips_only_legacy_block_and_skips_missing_or_plain_zshrc(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            env = dict(os.environ, HOME=tmp)
+            env.pop('ZDOTDIR', None)
+            result = subprocess.run(['sh', '-c', FUNCTIONS + '\nmkdir -p "$STATE"\nzsh_configure'], env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertFalse((home / '.zshrc').exists())
+
+            legacy = (
+                '# User header comment\n'
+                '# BEGIN ubuntu-init zsh\n'
+                'ZSH_THEME=funky\n'
+                'alias ra=ranger\n'
+                '# END ubuntu-init zsh\n'
+                'export MY_SETTING=keep\n'
+            )
+            (home / '.zshrc').write_text(legacy)
+            result = subprocess.run(['sh', '-c', FUNCTIONS + '\nmkdir -p "$STATE"\nzsh_configure\nzsh_configure'], env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            actual = (home / '.zshrc').read_text()
+            self.assertIn('# User header comment', actual)
+            self.assertIn('export MY_SETTING=keep', actual)
+            self.assertNotIn('# BEGIN ubuntu-init zsh', actual)
+            self.assertNotIn('funky', actual)
+            self.assertNotIn('alias ra', actual)
 
     def test_existing_user_configuration_is_untouched(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
-            template = home / '.oh-my-zsh/templates/zshrc.zsh-template'
-            template.parent.mkdir(parents=True)
-            template.write_text('# official template\n')
             original = '# User comments\nexport MY_SETTING=keep\n'
             (home / '.zshrc').write_text(original)
             env = dict(os.environ, HOME=tmp)
@@ -125,53 +127,114 @@ class ZshSetupTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertEqual((home / '.zshrc').read_text(), original)
 
-    def test_official_installer_network_failure_never_changes_shell_or_creates_custom_config(self):
+    def test_omz_migration_preserves_user_config_and_comments(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            autosug = home / 'autosug.zsh'
+            syntax = home / 'syntax.zsh'
+            autosug.write_text('# autosug\n')
+            syntax.write_text('# syntax\n')
+            (home / '.git.plugin.zsh').write_text("alias gst='git status'\n")
+            starship = home / '.local/bin/starship'
+            starship.parent.mkdir(parents=True)
+            starship.write_text('#!/bin/sh\necho "export STARSHIP_OK=1"\n')
+            starship.chmod(0o755)
+            omz_zshrc = (
+                '# User top comment\n'
+                'export ZSH="$HOME/.oh-my-zsh"\n'
+                'ZSH_THEME="funky"\n'
+                'plugins=(\n  git\n  zsh-autosuggestions\n)\n'
+                'source $ZSH/oh-my-zsh.sh\n'
+                '\n'
+                '# Custom nvm and local bin\n'
+                'export NVM_DIR="$HOME/.nvm"\n'
+                'export PATH="$HOME/.local/bin:$PATH"\n'
+                "alias ll='ls -la'\n"
+            )
+            (home / '.zshrc').write_text(omz_zshrc)
+            env = dict(
+                os.environ,
+                HOME=tmp,
+                ZSH_AUTOSUGGESTIONS_SCRIPT=str(autosug),
+                ZSH_SYNTAX_HIGHLIGHTING_SCRIPT=str(syntax),
+            )
+            env.pop('ZDOTDIR', None)
+            result = subprocess.run(['sh', '-c', FUNCTIONS + '\nmkdir -p "$STATE"\nzsh_customize\nzsh_customize'], env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            actual = (home / '.zshrc').read_text()
+            self.assertIn('# User top comment', actual)
+            self.assertIn('# Custom nvm and local bin', actual)
+            self.assertIn('export NVM_DIR="$HOME/.nvm"', actual)
+            self.assertIn('export PATH="$HOME/.local/bin:$PATH"', actual)
+            self.assertIn("alias ll='ls -la'", actual)
+            self.assertNotIn('oh-my-zsh', actual)
+            self.assertNotIn('ZSH_THEME', actual)
+            self.assertNotIn('plugins=(', actual)
+            self.assertIn('autoload -Uz compinit && compinit', actual)
+            self.assertIn('git_current_branch() { git symbolic-ref --short HEAD 2>/dev/null }', actual)
+            self.assertIn('/usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh', actual)
+            self.assertIn('/usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh', actual)
+            self.assertEqual(actual.count('# BEGIN ubuntu-init shell extras'), 1)
+            self.assertEqual(actual.count('# BEGIN ubuntu-init shell aliases'), 1)
+
+    def test_network_failure_never_changes_shell_or_creates_custom_config(self):
         with tempfile.TemporaryDirectory() as tmp:
             env = dict(os.environ, HOME=tmp)
             env.pop('ZDOTDIR', None)
             code = FUNCTIONS + '''
 TMP="$HOME/tmp"; mkdir -p "$TMP" "$STATE"
+apt() { return 0; }
+starship_install() { return 0; }
 download() { return 1; }
 chsh() { echo unexpected-chsh; return 99; }
 if zsh_setup; then exit 98; fi
 [ ! -f "$HOME/.zshrc" ]
+[ ! -f "$HOME/.git.plugin.zsh" ]
 '''
             result = subprocess.run(['sh', '-c', code], env=env, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertNotIn('unexpected-chsh', result.stdout)
 
-    def test_official_install_then_plugin_download_then_customization(self):
+    def test_minimal_zsh_setup_installs_starship_git_plugin_and_validates_startup(self):
         with tempfile.TemporaryDirectory() as tmp:
-            env = dict(os.environ, HOME=tmp)
+            home = Path(tmp)
+            autosug = home / 'autosug.zsh'
+            syntax = home / 'syntax.zsh'
+            autosug.write_text('# autosug\n')
+            syntax.write_text('# syntax\n')
+            env = dict(
+                os.environ,
+                HOME=tmp,
+                ZSH_AUTOSUGGESTIONS_SCRIPT=str(autosug),
+                ZSH_SYNTAX_HIGHLIGHTING_SCRIPT=str(syntax),
+            )
             env.pop('ZDOTDIR', None)
             code = FUNCTIONS + r'''
 TMP="$HOME/tmp"; mkdir -p "$TMP" "$STATE"
-download() {
- [ "$1" = https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh ] || return 1
- cat > "$2" <<'INSTALL'
-[ "$RUNZSH" = no ] && [ "$CHSH" = no ] && [ "$KEEP_ZSHRC" = yes ] || exit 98
-mkdir -p "$ZSH/templates" "$ZSH/themes"
-touch "$ZSH/themes/funky.zsh-theme"
-printf '# Official comments\nexport ZSH="$HOME/.oh-my-zsh"\nZSH_THEME="robbyrussell"\nplugins=(git)\nsource $ZSH/oh-my-zsh.sh\n' > "$ZSH/templates/zshrc.zsh-template"
-touch "$ZSH/oh-my-zsh.sh"
-cp "$ZSH/templates/zshrc.zsh-template" "$HOME/.zshrc"
-INSTALL
+apt() {
+  [ "$1" = install ] && [ "$4" = zsh-autosuggestions ] && [ "$5" = zsh-syntax-highlighting ]
 }
-git_update() {
- [ -f "$HOME/.oh-my-zsh/oh-my-zsh.sh" ] || return 98
- grep -q 'ZSH_THEME="robbyrussell"' "$HOME/.zshrc" || return 97
- ! grep -q 'plugins+=' "$HOME/.zshrc" || return 96
- mkdir -p "$1"
- name=${1##*/}
- touch "$1/$name.plugin.zsh"
+starship_install() {
+  mkdir -p "$HOME/.local/bin"
+  cat > "$HOME/.local/bin/starship" <<'STARSHIP'
+#!/bin/sh
+if [ "$1" = init ] && [ "$2" = zsh ]; then
+  printf 'export STARSHIP_INIT_OK=1\n'
+else
+  printf 'starship 1.22.1\n'
+fi
+STARSHIP
+  chmod +x "$HOME/.local/bin/starship"
+}
+download() {
+  [ "$1" = https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/plugins/git/git.plugin.zsh ] || return 1
+  printf "alias gst='git status'\n" > "$2"
 }
 getent() { printf 'test:x:1000:1000::%s:%s\n' "$HOME" "$(command -v zsh)"; }
 refresh_zsh_env() { :; }
 zsh_setup
-grep -q '# Official comments' "$HOME/.zshrc"
-grep -q 'ZSH_THEME="funky"' "$HOME/.zshrc"
 zsh_customize
-zsh -f -c 'source "$HOME/.zshrc"; [[ "$ZSH_THEME" = funky && "${aliases[ra]}" = ranger && "${aliases[tick]}" = "$HOME/.local/bin/ticktop" && "${(j: :)plugins}" = "git zsh-autosuggestions zsh-syntax-highlighting" ]]'
+zsh -f -c 'source "$HOME/.zshrc"; [[ "$STARSHIP_INIT_OK" = 1 && "${aliases[ra]}" = ranger && "${aliases[tick]}" = "$HOME/.local/bin/ticktop" && "${aliases[gst]}" = "git status" ]] && typeset -f git_current_branch >/dev/null'
 mkdir -p "$HOME/.local/bin"
 printf '#!/bin/sh\necho before-update\n' > "$HOME/.local/bin/termihomo"
 chmod +x "$HOME/.local/bin/termihomo"
@@ -179,23 +242,41 @@ zsh -f -c 'source "$HOME/.zshrc"; eval ter' | grep -qx before-update
 printf '#!/bin/sh\necho after-update\n' > "$HOME/.local/bin/termihomo"
 zsh -f -c 'source "$HOME/.zshrc"; eval ter' | grep -qx after-update
 [ "$(grep -c '^# BEGIN ubuntu-init shell extras' "$HOME/.zshrc")" -eq 1 ]
+[ "$(grep -c '^# BEGIN ubuntu-init shell aliases' "$HOME/.zshrc")" -eq 1 ]
 '''
             result = subprocess.run(['sh', '-c', code], env=env, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertNotIn('UNEXPECTED_GIT', result.stdout)
 
-    def test_missing_plugin_never_writes_customization(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            home = Path(tmp)
-            (home / '.oh-my-zsh/themes').mkdir(parents=True)
-            (home / '.oh-my-zsh/themes/funky.zsh-theme').touch()
-            original = '# Original comments\nZSH_THEME="robbyrussell"\nplugins=(git)\nsource $ZSH/oh-my-zsh.sh\n'
-            (home / '.zshrc').write_text(original)
-            env = dict(os.environ, HOME=tmp)
-            env.pop('ZDOTDIR', None)
-            result = subprocess.run(['sh', '-c', FUNCTIONS + '\nif zsh_customize; then exit 99; fi'], env=env, capture_output=True, text=True)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertEqual((home / '.zshrc').read_text(), original)
+    def test_missing_component_never_writes_customization(self):
+        for missing in ['autosuggestions', 'syntax', 'git_plugin', 'starship']:
+            with self.subTest(missing=missing), tempfile.TemporaryDirectory() as tmp:
+                home = Path(tmp)
+                autosug = home / 'autosug.zsh'
+                syntax = home / 'syntax.zsh'
+                if missing != 'autosuggestions':
+                    autosug.write_text('# autosug\n')
+                if missing != 'syntax':
+                    syntax.write_text('# syntax\n')
+                if missing != 'git_plugin':
+                    (home / '.git.plugin.zsh').write_text("alias gst='git status'\n")
+                if missing != 'starship':
+                    starship = home / '.local/bin/starship'
+                    starship.parent.mkdir(parents=True)
+                    starship.write_text('#!/bin/sh\necho "starship 1.0.0"\n')
+                    starship.chmod(0o755)
+                original = '# Original comments\nexport KEEP_ME=1\n'
+                (home / '.zshrc').write_text(original)
+                env = dict(
+                    os.environ,
+                    HOME=tmp,
+                    PATH='/usr/bin:/bin',
+                    ZSH_AUTOSUGGESTIONS_SCRIPT=str(autosug),
+                    ZSH_SYNTAX_HIGHLIGHTING_SCRIPT=str(syntax),
+                )
+                env.pop('ZDOTDIR', None)
+                result = subprocess.run(['sh', '-c', FUNCTIONS + '\nif zsh_customize; then exit 99; fi'], env=env, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual((home / '.zshrc').read_text(), original)
 
     def test_source_custom_zshrc_updates_parent_installer_environment(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -228,7 +309,7 @@ case "$PATH" in "$HOME/node bin:"*) ;; *) exit 97 ;; esac
     def test_nested_zsh_does_not_suspend_foreground_installer(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / '.zshrc').write_text('export ZSH_THEME=funky\nexport ZSH_CACHE_DIR="$HOME/cache"\n')
+            (root / '.zshrc').write_text('export CUSTOM_VAR=ok\nexport ZSH_CACHE_DIR="$HOME/cache"\n')
             script = root / 'installer.sh'
             script.write_text(FUNCTIONS + '''
 TMP="$HOME/tmp"; mkdir -p "$TMP"

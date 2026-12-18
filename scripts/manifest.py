@@ -16,6 +16,7 @@ PACKAGES = {
     "Nyakooo/termihomo": [r"termihomo-linux-{arch}\.tar\.gz"],
     "Nyakooo/ticktop": [r"ticktop-{cpu}-unknown-linux-musl\.tar\.gz"],
     "Nyakooo/termune": ["termune-{cpu}-unknown-linux-gnu"],
+    "starship/starship": [r"starship-{cpu}-unknown-linux-musl\.tar\.gz"],
     "guohuiyuan/go-music-dl": [r"go-music-dl_linux_{arch}\.tar\.gz"],
     "Nyakooo/ai-quota": [r"ai-quota_[^/]+_{arch}\.deb"],
     "Nyakooo/sysbar": [r"sysbar_{version}_{arch}\.deb"],
