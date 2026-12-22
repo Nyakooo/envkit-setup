@@ -1,7 +1,7 @@
 {
   "packages": {
     "Gloridust/WowType": {
-      "checked_at": 1797911689,
+      "checked_at": 1797939118,
       "release": {
         "assets": [
           {
@@ -31,7 +31,7 @@
       }
     },
     "Nyakooo/ai-quota": {
-      "checked_at": 1797911689,
+      "checked_at": 1797939118,
       "release": {
         "assets": [
           {
@@ -51,7 +51,7 @@
       }
     },
     "Nyakooo/envkit-setup": {
-      "checked_at": 1797911689,
+      "checked_at": 1797939118,
       "release": {
         "assets": [
           {
@@ -71,7 +71,7 @@
       }
     },
     "Nyakooo/sysbar": {
-      "checked_at": 1797911689,
+      "checked_at": 1797939118,
       "release": {
         "assets": [
           {
@@ -91,7 +91,7 @@
       }
     },
     "Nyakooo/termihomo": {
-      "checked_at": 1797911689,
+      "checked_at": 1797939118,
       "release": {
         "assets": [
           {
@@ -111,7 +111,7 @@
       }
     },
     "Nyakooo/termune": {
-      "checked_at": 1797911689,
+      "checked_at": 1797939118,
       "release": {
         "assets": [
           {
@@ -131,7 +131,7 @@
       }
     },
     "concord-net/FlClash": {
-      "checked_at": 1797911689,
+      "checked_at": 1797939118,
       "release": {
         "assets": [
           {
@@ -146,7 +146,7 @@
       }
     },
     "guohuiyuan/go-music-dl": {
-      "checked_at": 1797911689,
+      "checked_at": 1797939118,
       "release": {
         "assets": [
           {
@@ -166,7 +166,7 @@
       }
     },
     "localsend/localsend": {
-      "checked_at": 1797911689,
+      "checked_at": 1797939118,
       "release": {
         "assets": [
           {
@@ -186,7 +186,7 @@
       }
     },
     "nvm-sh/nvm": {
-      "checked_at": 1797911689,
+      "checked_at": 1797939118,
       "release": {
         "assets": [],
         "draft": false,
@@ -195,7 +195,7 @@
       }
     },
     "starship/starship": {
-      "checked_at": 1797911689,
+      "checked_at": 1797939118,
       "release": {
         "assets": [
           {
@@ -215,7 +215,7 @@
       }
     },
     "t8y2/dbx": {
-      "checked_at": 1797911689,
+      "checked_at": 1797939118,
       "release": {
         "assets": [
           {
@@ -235,7 +235,7 @@
       }
     },
     "zed-industries/zed": {
-      "checked_at": 1797911689,
+      "checked_at": 1797939118,
       "release": {
         "assets": [],
         "draft": false,
