@@ -1,7 +1,7 @@
 {
   "packages": {
     "Gloridust/WowType": {
-      "checked_at": 1798005438,
+      "checked_at": 1798033419,
       "release": {
         "assets": [
           {
@@ -31,7 +31,7 @@
       }
     },
     "Nyakooo/ai-quota": {
-      "checked_at": 1798005438,
+      "checked_at": 1798033419,
       "release": {
         "assets": [
           {
@@ -51,7 +51,7 @@
       }
     },
     "Nyakooo/envkit-setup": {
-      "checked_at": 1798005438,
+      "checked_at": 1798033419,
       "release": {
         "assets": [
           {
@@ -71,7 +71,7 @@
       }
     },
     "Nyakooo/sysbar": {
-      "checked_at": 1798005438,
+      "checked_at": 1798033419,
       "release": {
         "assets": [
           {
@@ -91,7 +91,7 @@
       }
     },
     "Nyakooo/termihomo": {
-      "checked_at": 1798005438,
+      "checked_at": 1798033419,
       "release": {
         "assets": [
           {
@@ -111,7 +111,7 @@
       }
     },
     "Nyakooo/termune": {
-      "checked_at": 1798005438,
+      "checked_at": 1798033419,
       "release": {
         "assets": [
           {
@@ -131,7 +131,7 @@
       }
     },
     "concord-net/FlClash": {
-      "checked_at": 1798005438,
+      "checked_at": 1798033419,
       "release": {
         "assets": [
           {
@@ -146,27 +146,27 @@
       }
     },
     "guohuiyuan/go-music-dl": {
-      "checked_at": 1798005438,
+      "checked_at": 1798033419,
       "release": {
         "assets": [
           {
-            "browser_download_url": "https://github.com/guohuiyuan/go-music-dl/releases/download/v1.1.11/go-music-dl_linux_amd64.tar.gz",
-            "digest": "sha256:9c56703867463c9270942a2b1c0451ab92bc92eb0b288dfac6d876e7eca91aec",
+            "browser_download_url": "https://github.com/guohuiyuan/go-music-dl/releases/download/v1.1.12/go-music-dl_linux_amd64.tar.gz",
+            "digest": "sha256:cb26440c70732fd085246ee7dd8060e7f2a0b852cb845767c1a7b136fb12f758",
             "name": "go-music-dl_linux_amd64.tar.gz"
           },
           {
-            "browser_download_url": "https://github.com/guohuiyuan/go-music-dl/releases/download/v1.1.11/go-music-dl_linux_arm64.tar.gz",
-            "digest": "sha256:961444e1cdff4db7e108ad921fb6b3df980fd67566b16b1d1a39c761d81c3876",
+            "browser_download_url": "https://github.com/guohuiyuan/go-music-dl/releases/download/v1.1.12/go-music-dl_linux_arm64.tar.gz",
+            "digest": "sha256:182d11a486de7917caada5a4b39164d320c86888bc826a008d6d7b6b94c77508",
             "name": "go-music-dl_linux_arm64.tar.gz"
           }
         ],
         "draft": false,
         "prerelease": false,
-        "tag_name": "v1.1.11"
+        "tag_name": "v1.1.12"
       }
     },
     "localsend/localsend": {
-      "checked_at": 1798005438,
+      "checked_at": 1798033419,
       "release": {
         "assets": [
           {
@@ -186,7 +186,7 @@
       }
     },
     "nvm-sh/nvm": {
-      "checked_at": 1798005438,
+      "checked_at": 1798033419,
       "release": {
         "assets": [],
         "draft": false,
@@ -195,7 +195,7 @@
       }
     },
     "starship/starship": {
-      "checked_at": 1798005438,
+      "checked_at": 1798033419,
       "release": {
         "assets": [
           {
@@ -215,7 +215,7 @@
       }
     },
     "t8y2/dbx": {
-      "checked_at": 1798005438,
+      "checked_at": 1798033419,
       "release": {
         "assets": [
           {
@@ -235,7 +235,7 @@
       }
     },
     "zed-industries/zed": {
-      "checked_at": 1798005438,
+      "checked_at": 1798033419,
       "release": {
         "assets": [],
         "draft": false,
