@@ -1,7 +1,7 @@
 {
   "packages": {
     "Gloridust/WowType": {
-      "checked_at": 1798165938,
+      "checked_at": 1798194357,
       "release": {
         "assets": [
           {
@@ -31,7 +31,7 @@
       }
     },
     "Nyakooo/ai-quota": {
-      "checked_at": 1798165938,
+      "checked_at": 1798194357,
       "release": {
         "assets": [
           {
@@ -51,7 +51,7 @@
       }
     },
     "Nyakooo/envkit-setup": {
-      "checked_at": 1798165938,
+      "checked_at": 1798194357,
       "release": {
         "assets": [
           {
@@ -71,7 +71,7 @@
       }
     },
     "Nyakooo/sysbar": {
-      "checked_at": 1798165938,
+      "checked_at": 1798194357,
       "release": {
         "assets": [
           {
@@ -91,7 +91,7 @@
       }
     },
     "Nyakooo/termihomo": {
-      "checked_at": 1798165938,
+      "checked_at": 1798194357,
       "release": {
         "assets": [
           {
@@ -111,7 +111,7 @@
       }
     },
     "Nyakooo/termune": {
-      "checked_at": 1798165938,
+      "checked_at": 1798194357,
       "release": {
         "assets": [
           {
@@ -131,7 +131,7 @@
       }
     },
     "concord-net/FlClash": {
-      "checked_at": 1798165938,
+      "checked_at": 1798194357,
       "release": {
         "assets": [
           {
@@ -146,7 +146,7 @@
       }
     },
     "guohuiyuan/go-music-dl": {
-      "checked_at": 1798165938,
+      "checked_at": 1798194357,
       "release": {
         "assets": [
           {
@@ -166,7 +166,7 @@
       }
     },
     "localsend/localsend": {
-      "checked_at": 1798165938,
+      "checked_at": 1798194357,
       "release": {
         "assets": [
           {
@@ -186,7 +186,7 @@
       }
     },
     "nvm-sh/nvm": {
-      "checked_at": 1798165938,
+      "checked_at": 1798194357,
       "release": {
         "assets": [],
         "draft": false,
@@ -195,7 +195,7 @@
       }
     },
     "starship/starship": {
-      "checked_at": 1798165938,
+      "checked_at": 1798194357,
       "release": {
         "assets": [
           {
@@ -215,27 +215,27 @@
       }
     },
     "t8y2/dbx": {
-      "checked_at": 1798165938,
+      "checked_at": 1798194357,
       "release": {
         "assets": [
           {
-            "browser_download_url": "https://github.com/t8y2/dbx/releases/download/v0.6.84/DBX_0.6.84_amd64.deb",
-            "digest": "sha256:cd56a6e3bce7034d3d2684e535c964ee5e3faad382026d129b1d8fde4e63a877",
-            "name": "DBX_0.6.84_amd64.deb"
+            "browser_download_url": "https://github.com/t8y2/dbx/releases/download/v0.6.85/DBX_0.6.85_amd64.deb",
+            "digest": "sha256:f615951b8925449a8bde092c7d101156fd084f6d8b1bdeab35a178b8df4ebe6e",
+            "name": "DBX_0.6.85_amd64.deb"
           },
           {
-            "browser_download_url": "https://github.com/t8y2/dbx/releases/download/v0.6.84/DBX_0.6.84_arm64.deb",
-            "digest": "sha256:d66af280565fbe67f1f575a5e031248a09d3e9139d0138007851686da58243c3",
-            "name": "DBX_0.6.84_arm64.deb"
+            "browser_download_url": "https://github.com/t8y2/dbx/releases/download/v0.6.85/DBX_0.6.85_arm64.deb",
+            "digest": "sha256:dd003506624e9c6c4199f71356f118e7d094085fb86d59db2e5f333e20c7639b",
+            "name": "DBX_0.6.85_arm64.deb"
           }
         ],
         "draft": false,
         "prerelease": false,
-        "tag_name": "v0.6.84"
+        "tag_name": "v0.6.85"
       }
     },
     "zed-industries/zed": {
-      "checked_at": 1798165938,
+      "checked_at": 1798194357,
       "release": {
         "assets": [],
         "draft": false,
